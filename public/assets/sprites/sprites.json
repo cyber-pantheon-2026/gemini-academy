@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "2.2",
+  "schemaVersion": "2.3",
   "directions": [
     "S",
     "SW",
@@ -30,7 +30,7 @@
     "footBaselineY": 122,
     "anchorX": 64,
     "anchorY": 122,
-    "fps": 7,
+    "fps": 8,
     "variants": {
       "starlight": "sprites/student_starlight_8dir.png",
       "carbon": "sprites/student_carbon_8dir.png",
@@ -38,7 +38,8 @@
       "neon": "sprites/student_neon_8dir.png",
       "helium": "sprites/student_helium_8dir.png",
       "argon": "sprites/student_argon_8dir.png"
-    }
+    },
+    "walkStyle": "true-stride-4frame"
   },
   "teachers": {
     "frameW": 128,
@@ -156,6 +157,73 @@
       "file": "tiles/prop_hedge_flower.png",
       "w": 128,
       "h": 128
+    }
+  },
+  "arch": {
+    "projection": "isometric-2to1",
+    "wallTileW": 256,
+    "wallTileH": 256,
+    "wallFaceHeight": 128,
+    "wallSlope": 0.5,
+    "walls": {
+      "stone": {
+        "nw": "arch/wall_stone_nw.png",
+        "ne": "arch/wall_stone_ne.png",
+        "w": 256,
+        "h": 256,
+        "wallFaceHeight": 128
+      },
+      "window": {
+        "nw": "arch/wall_window_nw.png",
+        "ne": "arch/wall_window_ne.png",
+        "w": 256,
+        "h": 256,
+        "wallFaceHeight": 128
+      },
+      "doorway": {
+        "nw": "arch/wall_doorway_nw.png",
+        "ne": "arch/wall_doorway_ne.png",
+        "w": 256,
+        "h": 256,
+        "wallFaceHeight": 128
+      },
+      "painting": {
+        "nw": "arch/wall_painting_nw.png",
+        "ne": "arch/wall_painting_ne.png",
+        "w": 256,
+        "h": 256,
+        "wallFaceHeight": 128
+      }
+    },
+    "props": {
+      "pillar": {
+        "file": "arch/prop_pillar.png",
+        "w": 128,
+        "h": 256,
+        "anchorX": 64,
+        "anchorY": 244
+      },
+      "foyer_arch": {
+        "file": "arch/prop_foyer_arch.png",
+        "w": 256,
+        "h": 256,
+        "anchorX": 128,
+        "anchorY": 250
+      },
+      "potted_plant": {
+        "file": "arch/prop_potted_plant.png",
+        "w": 128,
+        "h": 128,
+        "anchorX": 64,
+        "anchorY": 122
+      },
+      "welcome_counter": {
+        "file": "arch/prop_welcome_counter.png",
+        "w": 128,
+        "h": 128,
+        "anchorX": 64,
+        "anchorY": 122
+      }
     }
   }
 }

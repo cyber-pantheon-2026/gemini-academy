@@ -440,11 +440,11 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       };
     };
 
-    // Seed 3 initial freshmen walking in cleanly from the Grand Gate boulevard into Admissions/Pretraining!
+    // Seed 3 initial freshmen walking cleanly along the open Forest Boulevard -> Grand Entrance Foyer -> Admissions!
     if (studentsRef.current.length === 0) {
       const starters: CatVariantId[] = ['starlight', 'carbon', 'hydrogen'];
       starters.forEach((v, i) => {
-        const startPt = { gx: 22.5 + i * 2.2, gy: 26 };
+        const startPt = { gx: 6 + i * 3.0, gy: 26 };
         const idNum = nextIdRef.current++;
         const st: StudentAgent = {
           id: idNum,
@@ -455,7 +455,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           dir: 'E',
           walkCycle: i * 0.25,
           path: [],
-          roomId: 'pretraining',
+          roomId: 'admissions',
           seatIndex: i % 2,
           stage: 'walking',
           completedCourses: 0,
@@ -463,11 +463,11 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           iq: 110 + ((i * 9) % 35),
           petBoostSec: 0,
           progress: 0,
-          durationSec: 9.0,
+          durationSec: 5.5,
           waitSec: 0,
           hasWizardHat: false,
         };
-        routeStudentToRoom(st, 'pretraining', saveRef.current);
+        routeStudentToRoom(st, 'admissions', saveRef.current);
         studentsRef.current.push(st);
       });
     }
@@ -501,7 +501,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       const relics = getRelicBonuses(s);
       const overclock = isOverclockActive(s) ? 1.5 : 1;
 
-      // 1. Spawn new students walking in leisurely from the Grand Gate (gx=22, gy=26)
+      // 1. Spawn new students walking in leisurely from the Forest Stone Boulevard -> Grand Entrance Foyer -> Admissions Hall!
       const admStats = getRoomStats(s, 'admissions');
       const spawnInterval = Math.max(2.6, admStats.durationSec * 0.65);
       spawnTimerRef.current += dt;
@@ -512,18 +512,17 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         spawnTimerRef.current = 0;
         const variants = s.unlockedVariants.length > 0 ? s.unlockedVariants : (['starlight'] as CatVariantId[]);
         const variantId = variants[Math.floor(Math.random() * variants.length)];
-        const targetRoom = pickTrainingRoom(s);
         const idNum = nextIdRef.current++;
         const st: StudentAgent = {
           id: idNum,
           codeName: `GM-${String(100 + idNum)}`,
           variantId,
-          gx: 22.5,
+          gx: 4.5,
           gy: 26,
           dir: 'E',
           walkCycle: 0,
           path: [],
-          roomId: targetRoom,
+          roomId: 'admissions',
           seatIndex: 0,
           stage: 'walking',
           completedCourses: 0,
@@ -531,12 +530,16 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           iq: 105 + Math.floor(Math.random() * 55),
           petBoostSec: 0,
           progress: 0,
-          durationSec: getRoomStats(s, targetRoom).durationSec,
+          durationSec: admStats.durationSec,
           waitSec: 0,
           hasWizardHat: false,
         };
-        routeStudentToRoom(st, targetRoom, s);
+        routeStudentToRoom(st, 'admissions', s);
         studentsRef.current.push(st);
+        // Door attendant warmly greets incoming freshmen at the Grand Entrance Foyer!
+        if (Math.random() < 0.65) {
+          spawnBurst(15.2, 24.8, 'heart', '#FB7299', 4);
+        }
       }
 
       // 2. Spawn floating Mana Orbs / Wild Dried Fish along unlocked boulevard
@@ -696,30 +699,42 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           const agiUnlocked = s.unlockedWings.includes('agi_spire') && s.rooms.ultra_gate?.unlocked;
 
           if (st.stage === 'training') {
-            const gold = Math.max(1, Math.round(roomStats.outputGold * vMult));
-            st.stamina = Math.max(25, st.stamina - 22);
-            st.iq = Math.min(200, st.iq + 5);
-            trainCbRef.current(gold);
-            addPopup(st.gx, st.gy - 0.5, `+${formatNumber(gold)}G`, '#FACC15');
-            st.completedCourses += 1;
-
-            if (northUnlocked) {
-              routeStudentToRoom(st, 'exam', s);
-            } else {
-              st.hasWizardHat = true;
-              const starterGradGold = Math.max(6, Math.round(14 * vMult * relics.tuitionMult));
-              prodCbRef.current(st.variantId, starterGradGold, false);
-              spawnBurst(st.gx, st.gy, 'pillar', '#FDE047', 1);
+            const currentRoomDef = ROOM_MAP[st.roomId];
+            if (currentRoomDef.kind === 'admissions') {
+              // Freshmen finish registration at Admissions Counter -> Starlight permit VFX -> natural split!
+              const regGold = Math.max(2, Math.round(roomStats.outputGold * vMult));
+              trainCbRef.current(regGold);
               spawnBurst(st.gx, st.gy, 'star4', '#FDE047', 8);
-              spawnBurst(st.gx, st.gy, 'confetti', '#FB7299', 10);
-              addPopup(
-                st.gx,
-                st.gy - 0.8,
-                `🎓 +${formatNumber(starterGradGold)}G`,
-                '#FDE047'
-              );
-              st.stage = 'leaving';
-              st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 23, gy: 26 });
+              addPopup(st.gx, st.gy - 0.6, `✨ +${formatNumber(regGold)}G`, '#38BDF8');
+              // Natural campus flow: 35% visit Snack Bar / Lounge first, 65% head straight to Training Hall!
+              const goLoungeFirst = Boolean(s.rooms.lounge?.unlocked) && Math.random() < 0.35;
+              routeStudentToRoom(st, goLoungeFirst ? 'lounge' : pickTrainingRoom(s), s);
+            } else {
+              const gold = Math.max(1, Math.round(roomStats.outputGold * vMult));
+              st.stamina = Math.max(25, st.stamina - 22);
+              st.iq = Math.min(200, st.iq + 5);
+              trainCbRef.current(gold);
+              addPopup(st.gx, st.gy - 0.5, `+${formatNumber(gold)}G`, '#FACC15');
+              st.completedCourses += 1;
+
+              if (northUnlocked) {
+                routeStudentToRoom(st, 'exam', s);
+              } else {
+                st.hasWizardHat = true;
+                const starterGradGold = Math.max(6, Math.round(14 * vMult * relics.tuitionMult));
+                prodCbRef.current(st.variantId, starterGradGold, false);
+                spawnBurst(st.gx, st.gy, 'pillar', '#FDE047', 1);
+                spawnBurst(st.gx, st.gy, 'star4', '#FDE047', 8);
+                spawnBurst(st.gx, st.gy, 'confetti', '#FB7299', 10);
+                addPopup(
+                  st.gx,
+                  st.gy - 0.8,
+                  `🎓 +${formatNumber(starterGradGold)}G`,
+                  '#FDE047'
+                );
+                st.stage = 'leaving';
+                st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 6, gy: 26 });
+              }
             }
           } else if (st.stage === 'examining') {
             const passRate = getExamPassRate(s, st.variantId);
@@ -744,7 +759,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           } else if (st.stage === 'resting') {
             st.stamina = 100;
             addPopup(st.gx, st.gy - 0.5, '⚡ +100% HP', '#38BDF8');
-            routeStudentToRoom(st, northUnlocked ? 'exam' : 'pretraining', s);
+            routeStudentToRoom(st, st.completedCourses > 0 && northUnlocked ? 'exam' : pickTrainingRoom(s), s);
           } else if (st.stage === 'deploying') {
             st.hasWizardHat = true;
             const prodGold = Math.round(roomStats.outputGold * vMult * 1.5);
@@ -819,49 +834,47 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.worldX, -cam.worldY);
 
-      // 1. Lush Magical Meadow Grass Perimeter (surrounding all 4 sides of the 72x54 Castle!)
+      // 1. Seamless Castle Interior Floors + Outer Forest Meadow (ZERO grass gaps inside the castle!)
       for (let gy = minGy; gy <= maxGy; gy++) {
         for (let gx = minGx; gx <= maxGx; gx++) {
           const p = gridToIso(gx, gy);
           if (!isIsoVisible(p.x, p.y, 40)) continue;
 
-          // Check if inside a locked wing -> skip meadow (will be pure opaque #080912 fog!)
-          const inLockedWing = CAMPUS_WINGS.some(
-            (w) =>
-              !s.unlockedWings.includes(w.id) &&
-              gx >= w.rect.x1 &&
-              gx <= w.rect.x2 &&
-              gy >= w.rect.y1 &&
-              gy <= w.rect.y2
-          );
-          if (inLockedWing) continue;
+          // Open Forest Stone Boulevard leading straight into Grand Entrance Foyer (gx = 2..13, gy = 25..27)
+          const isForestBoulevard = gy >= 25 && gy <= 27 && gx >= 2 && gx <= 13;
+          // Grand Entrance Foyer floor (gx = 14..21, gy = 21..31)
+          const isGrandFoyerCarpet = gy >= 25 && gy <= 27 && gx >= 14 && gx <= 21;
+          const isGrandFoyerFloor = gx >= 14 && gx <= 21 && gy >= 21 && gy <= 31;
 
-          const isMainBlvd = gy >= 25 && gy <= 27 && gx >= 22 && gx <= 45;
-          const isUnlockedCorridor =
-            isMainBlvd ||
-            (s.unlockedWings.includes('east_rd') && gy >= 25 && gy <= 27 && gx >= 46 && gx <= 69) ||
-            (s.unlockedWings.includes('west_library') && gy >= 25 && gy <= 27 && gx >= 2 && gx <= 21) ||
-            (s.unlockedWings.includes('north_sanctum') &&
-              ((gy >= 15 && gy <= 17 && gx >= 22 && gx <= 45) || (gx >= 21 && gx <= 22 && gy >= 15 && gy <= 27) || (gx >= 46 && gx <= 47 && gy >= 15 && gy <= 27))) ||
-            (s.unlockedWings.includes('south_plaza') && gy >= 35 && gy <= 37 && gx >= 22 && gx <= 52) ||
-            (s.unlockedWings.includes('agi_spire') && gy >= 15 && gy <= 17 && gx >= 46 && gx <= 69);
+          // Entire unified Castle Footprint (gx = 21..69, gy = 2..51): ZERO grass allowed inside!
+          const isInsideCastleFootprint = gx >= 21 && gx <= 69 && gy >= 2 && gy <= 51;
 
-          if (isUnlockedCorridor) {
-            drawIsoTile(ctx, gx, gy, '#581C87', 'rgba(253,224,71,0.16)', 'star_carpet');
+          const isCastleCorridor =
+            isGrandFoyerCarpet ||
+            (isInsideCastleFootprint &&
+              ((gy >= 25 && gy <= 27) ||
+                (gy >= 15 && gy <= 17) ||
+                (gy >= 35 && gy <= 37) ||
+                (gx >= 21 && gx <= 22) ||
+                (gx >= 46 && gx <= 47) ||
+                (gy === 44 && gx >= 47)));
+
+          if (isCastleCorridor) {
+            drawIsoTile(ctx, gx, gy, '#581C87', 'rgba(253,224,71,0.14)', 'star_carpet');
             continue;
           }
 
-          // Check if inside an unlocked room
+          // Check if inside ANY room (unlocked OR dimmed unlit locked wing!)
           const room = ROOMS.find(
             (r) =>
-              s.unlockedWings.includes(r.wingId) &&
               gx >= r.rect.x1 &&
               gx <= r.rect.x2 &&
               gy >= r.rect.y1 &&
               gy <= r.rect.y2
           );
           if (room) {
-            const isRoomActive = s.rooms[room.id]?.unlocked;
+            const wingUnlocked = s.unlockedWings.includes(room.wingId);
+            const isRoomActive = wingUnlocked && Boolean(s.rooms[room.id]?.unlocked);
             const roomTileKey =
               room.kind === 'training'
                 ? 'lab_rune'
@@ -873,17 +886,22 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               gx,
               gy,
               !isRoomActive ? '#1C173B' : (gx + gy) % 2 === 0 ? room.floorA : room.floorB,
-              selectedRef.current === room.id
+              wingUnlocked && selectedRef.current === room.id
                 ? 'rgba(253,224,71,0.85)'
-                : hoveredRoomRef.current === room.id
+                : wingUnlocked && hoveredRoomRef.current === room.id
                   ? 'rgba(253,224,71,0.42)'
                   : 'rgba(255,255,255,0.06)',
-              isRoomActive ? roomTileKey : undefined
+              roomTileKey
             );
             continue;
           }
 
-          // Outdoor Meadow Grass!
+          if (isForestBoulevard || isGrandFoyerFloor || isInsideCastleFootprint) {
+            drawIsoTile(ctx, gx, gy, '#6B5E52', 'rgba(253,224,71,0.08)', 'stone_floor');
+            continue;
+          }
+
+          // Outdoor Meadow Grass ONLY outside the unified castle perimeter!
           drawIsoTile(
             ctx,
             gx,
@@ -934,141 +952,245 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         });
       }
 
-      // 2b. Thick 3D Stone-Brick Cutaway Walls & Dynamic Room Props (ONLY for unlocked wings!)
-      for (const room of ROOMS) {
-        if (!s.unlockedWings.includes(room.wingId)) continue;
-        const prog = s.rooms[room.id];
-        const isActive = Boolean(prog?.unlocked);
-        const stats = getRoomStats(s, room.id);
-        const isSelected = selectedRef.current === room.id;
-        const isHovered = hoveredRoomRef.current === room.id;
+      // 2a-bis. GRAND ENTRANCE FOYER (學院玄關處: Arch, Potted Plants, Welcome Counter, Bookshelves & Door Attendants!)
+      {
+        const foyerArchImg = spriteAnimator.getArchImage('prop_foyer_arch');
+        const pottedImg = spriteAnimator.getArchImage('prop_potted_plant') ?? spriteAnimator.getPropImage('hedge_flower');
+        const pillarImg = spriteAnimator.getArchImage('prop_pillar');
+        const counterImg = spriteAnimator.getArchImage('prop_welcome_counter') ?? spriteAnimator.getPropImage('desk');
+        const bookshelfImg = spriteAnimator.getPropImage('bookshelf');
+        const podiumImg = spriteAnimator.getPropImage('exam_podium');
 
-        const nw = gridToIso(room.rect.x1 - 0.5, room.rect.y1 - 0.5);
-        const ne = gridToIso(room.rect.x2 + 0.5, room.rect.y1 - 0.5);
-        const sw = gridToIso(room.rect.x1 - 0.5, room.rect.y2 + 0.5);
-
-        if (isIsoVisible((nw.x + ne.x) * 0.5, (nw.y + sw.y) * 0.5, 340)) {
-          // Back walls enter Painter's Sort at north edges so entities behind/in-front sort accurately!
+        // Grand Stone Archway at Foyer Entrance (gx=14, gy=26; 256x256, anchorX=128, anchorY=250 -> transparent walk-through!)
+        const archP = gridToIso(14, 26);
+        if (isIsoVisible(archP.x, archP.y, 160)) {
           drawables.push({
-            depth: computePainterDepth(room.rect.x1, room.rect.y1, -25),
+            depth: computePainterDepth(14, 26, 2),
             draw: () => {
-              const wallH = 34;
-              const capThick = 7;
-
-              // NE Stone Wall
-              ctx.fillStyle = isActive ? '#574B68' : '#2A254B';
-              ctx.beginPath();
-              ctx.moveTo(nw.x, nw.y);
-              ctx.lineTo(ne.x, ne.y);
-              ctx.lineTo(ne.x, ne.y - wallH);
-              ctx.lineTo(nw.x, nw.y - wallH);
-              ctx.closePath();
-              ctx.fill();
-
-              // Coping Cap
-              ctx.fillStyle = isActive ? '#C7B89E' : '#433C6B';
-              ctx.beginPath();
-              ctx.moveTo(nw.x, nw.y - wallH);
-              ctx.lineTo(ne.x, ne.y - wallH);
-              ctx.lineTo(ne.x + capThick, ne.y - wallH - capThick * 0.5);
-              ctx.lineTo(nw.x, nw.y - wallH - capThick);
-              ctx.closePath();
-              ctx.fill();
-              ctx.strokeStyle = isSelected ? '#FDE047' : isHovered ? 'rgba(253,224,71,0.82)' : 'rgba(253,224,71,0.42)';
-              ctx.lineWidth = isSelected ? 2.4 : isHovered ? 1.8 : 1.0;
-              ctx.stroke();
-
-              // Medieval Wall Star-Chalkboard / Royal Tapestry Banner on NE Wall
-              if (isActive) {
-                const mx = nw.x + (ne.x - nw.x) * 0.5;
-                const my = nw.y + (ne.y - nw.y) * 0.5 - wallH * 0.52;
-                ctx.save();
-                ctx.translate(mx, my);
-                ctx.fillStyle = '#1E1B4B';
-                ctx.strokeStyle = '#F5C551';
-                ctx.lineWidth = 1.4;
-                ctx.beginPath();
-                ctx.moveTo(-16, -9);
-                ctx.lineTo(16, -1);
-                ctx.lineTo(16, 11);
-                ctx.lineTo(-16, 3);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-                ctx.strokeStyle = 'rgba(253,224,71,0.72)';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(-10, -2);
-                ctx.lineTo(0, 2);
-                ctx.lineTo(9, 1);
-                ctx.stroke();
-                ctx.restore();
-              }
-
-              // Glowing Arched Windows
-              if (isActive) {
-                const winCount = Math.max(2, Math.floor((room.rect.x2 - room.rect.x1) / 3));
-                for (let w = 1; w <= winCount; w++) {
-                  const t = w / (winCount + 1);
-                  const wx = nw.x + (ne.x - nw.x) * t;
-                  const wy = nw.y + (ne.y - nw.y) * t - wallH * 0.45;
-                  ctx.fillStyle = daylightRef.current === 'night' || daylightRef.current === 'dusk' ? '#FDE047' : room.accent;
-                  ctx.beginPath();
-                  ctx.arc(wx, wy - 4, 5.5, Math.PI, Math.PI * 2);
-                  ctx.lineTo(wx + 5.5, wy + 7);
-                  ctx.lineTo(wx - 5.5, wy + 7);
-                  ctx.closePath();
-                  ctx.fill();
-                  ctx.strokeStyle = '#1E1B4B';
-                  ctx.lineWidth = 1.3;
-                  ctx.stroke();
-                }
-              }
-
-              // NW Stone Wall
-              ctx.fillStyle = isActive ? '#3D3452' : '#1E1A3C';
-              ctx.beginPath();
-              ctx.moveTo(nw.x, nw.y);
-              ctx.lineTo(sw.x, sw.y);
-              ctx.lineTo(sw.x, sw.y - wallH);
-              ctx.lineTo(nw.x, nw.y - wallH);
-              ctx.closePath();
-              ctx.fill();
-
-              ctx.fillStyle = isActive ? '#A89982' : '#352E59';
-              ctx.beginPath();
-              ctx.moveTo(nw.x, nw.y - wallH);
-              ctx.lineTo(sw.x, sw.y - wallH);
-              ctx.lineTo(sw.x - capThick, sw.y - wallH - capThick * 0.5);
-              ctx.lineTo(nw.x, nw.y - wallH - capThick);
-              ctx.closePath();
-              ctx.fill();
-
-              // Corner Pillars
-              for (const corner of [nw, ne, sw]) {
-                ctx.fillStyle = isActive ? '#D6C7AE' : '#433C6B';
-                ctx.fillRect(corner.x - 4, corner.y - wallH - 5, 8, wallH + 6);
-                ctx.strokeStyle = '#1E1B4B';
-                ctx.lineWidth = 1.2;
-                ctx.strokeRect(corner.x - 4, corner.y - wallH - 5, 8, wallH + 6);
+              if (foyerArchImg) {
+                const aw = 148;
+                const ah = 148;
+                ctx.drawImage(foyerArchImg, archP.x - aw / 2, archP.y - ah * (250 / 256), aw, ah);
               }
             },
           });
         }
 
+        // Foyer Corner Pillars (128x256, anchorX=64, anchorY=244), Potted Plants, Welcome Counter, Bookshelves & Guide Lectern
+        const foyerPillars: Array<[number, number]> = [
+          [14, 21],
+          [21, 21],
+          [14, 31],
+          [21, 31],
+        ];
+        if (pillarImg) {
+          for (const [pgx, pgy] of foyerPillars) {
+            const pt = gridToIso(pgx, pgy);
+            if (!isIsoVisible(pt.x, pt.y, 100)) continue;
+            drawables.push({
+              depth: computePainterDepth(pgx, pgy, -6),
+              draw: () => {
+                const pw = 34;
+                const ph = 68;
+                ctx.drawImage(pillarImg, pt.x - pw / 2, pt.y - ph * (244 / 256), pw, ph);
+              },
+            });
+          }
+        }
+
+        const foyerProps: Array<{ gx: number; gy: number; img: HTMLImageElement | null; sz: number; bias?: number }> = [
+          // Lush Indoor Potted Plants lining the Foyer & Forest Stone Boulevard
+          { gx: 15.5, gy: 22.5, img: pottedImg, sz: 42 },
+          { gx: 19.5, gy: 22.5, img: pottedImg, sz: 42 },
+          { gx: 15.5, gy: 29.5, img: pottedImg, sz: 42 },
+          { gx: 19.5, gy: 29.5, img: pottedImg, sz: 42 },
+          { gx: 10, gy: 24.2, img: pottedImg, sz: 40 },
+          { gx: 10, gy: 27.8, img: pottedImg, sz: 40 },
+          { gx: 6, gy: 24.2, img: pottedImg, sz: 40 },
+          { gx: 6, gy: 27.8, img: pottedImg, sz: 40 },
+          // Foyer Welcome Counter, Bookshelves & Guide Lectern
+          { gx: 18, gy: 22.5, img: counterImg, sz: 54 },
+          { gx: 16.5, gy: 21.6, img: bookshelfImg, sz: 44 },
+          { gx: 19.8, gy: 21.6, img: bookshelfImg, sz: 44 },
+          { gx: 18, gy: 29.5, img: podiumImg, sz: 40 },
+        ];
+        for (const fp of foyerProps) {
+          if (!fp.img) continue;
+          const pt = gridToIso(fp.gx, fp.gy);
+          if (!isIsoVisible(pt.x, pt.y, 90)) continue;
+          const img = fp.img;
+          const sz = fp.sz;
+          drawables.push({
+            depth: computePainterDepth(fp.gx, fp.gy, fp.bias ?? 0),
+            draw: () => {
+              ctx.drawImage(img, pt.x - sz / 2, pt.y - sz + 12, sz, sz);
+            },
+          });
+        }
+
+        // Foyer Door Attendants (迎賓服務人員) standing warmly beside the Grand Arch!
+        const attendants: Array<{ gx: number; gy: number; variant: CatVariantId; dir: StudentAgent['dir'] }> = [
+          { gx: 15.2, gy: 24.4, variant: 'starlight', dir: 'W' },
+          { gx: 15.2, gy: 27.6, variant: 'helium', dir: 'NW' },
+        ];
+        for (const att of attendants) {
+          const ap = gridToIso(att.gx, att.gy);
+          if (!isIsoVisible(ap.x, ap.y, 80)) continue;
+          drawables.push({
+            depth: computePainterDepth(att.gx, att.gy, 6),
+            draw: () => {
+              ctx.save();
+              ctx.translate(ap.x, ap.y);
+              ctx.fillStyle = 'rgba(10, 8, 28, 0.32)';
+              ctx.beginPath();
+              ctx.ellipse(0, 3, 11, 5.5, 0, 0, Math.PI * 2);
+              ctx.fill();
+              spriteAnimator.drawStudent(ctx, att.variant, att.dir, nowSec * 0.6, false, 'celebrate', 42);
+              ctx.restore();
+            },
+          });
+        }
+      }
+
+      // 2b. Gothic Sprite-Textured Walls, Stained Glass Windows, Doorways, Pillars & Dynamic Room Props
+      // Renders BOTH unlocked wings AND dimmed unlit locked wings (real unlit castle architecture, zero black boxes!)
+      for (const room of ROOMS) {
+        const wingUnlocked = s.unlockedWings.includes(room.wingId);
+        const prog = s.rooms[room.id];
+        const isActive = wingUnlocked && Boolean(prog?.unlocked);
+        const stats = getRoomStats(s, room.id);
+
+        const wallStoneNE = spriteAnimator.getArchImage('wall_stone_ne');
+        const wallStoneNW = spriteAnimator.getArchImage('wall_stone_nw');
+        const wallWinNE = spriteAnimator.getArchImage('wall_window_ne');
+        const wallWinNW = spriteAnimator.getArchImage('wall_window_nw');
+        const wallPaintNE = spriteAnimator.getArchImage('wall_painting_ne');
+        const wallDoorNE = spriteAnimator.getArchImage('wall_doorway_ne');
+        const wallDoorNW = spriteAnimator.getArchImage('wall_doorway_nw');
+        const pillarImg = spriteAnimator.getArchImage('prop_pillar');
+
+        // Exact 2-tile Isometric Wall Segment Stitching (S = 2 * TILE_W/2 = 56px, wallFaceH = 28px -> 100% seamless corner lock!)
+        const SEG = 2;
+        const S = SEG * (TILE_W / 2); // 56px
+        const wallY0 = room.rect.y1 - 0.5;
+        const wallX0 = room.rect.x1 - 0.5;
+        const totalX = room.rect.x2 - room.rect.x1 + 1;
+        const totalY = room.rect.y2 - room.rect.y1 + 1;
+
+        // NE back wall (nw -> ne along y = wallY0; image bottom edge (0,128)->(256,256) aligns with pStart -> pEnd!)
+        for (let offset = 0; offset < totalX; offset += SEG) {
+          const span = Math.min(SEG, totalX - offset);
+          const gxStart = wallX0 + offset;
+          const pStart = gridToIso(gxStart, wallY0);
+          if (!isIsoVisible(pStart.x, pStart.y, 120)) continue;
+
+          const segMidGx = gxStart + span / 2;
+          const isDoorSeg = room.door.gy <= room.rect.y1 && Math.abs(room.door.gx - segMidGx) <= 1.1;
+          const segIdx = Math.floor(offset / SEG);
+          const midSegIdx = Math.floor(totalX / (SEG * 2));
+          const img = isDoorSeg
+            ? wallDoorNE ?? wallStoneNE
+            : isActive && segIdx === midSegIdx && wallPaintNE
+              ? wallPaintNE
+              : isActive && segIdx % 2 === 1 && wallWinNE
+                ? wallWinNE
+                : wallStoneNE;
+          if (img) {
+            const frac = span / SEG;
+            drawables.push({
+              depth: computePainterDepth(segMidGx, wallY0, -18),
+              draw: () => {
+                ctx.save();
+                if (!isActive) ctx.globalAlpha = 0.7;
+                if (frac >= 0.99) {
+                  ctx.drawImage(img, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S + 0.8, S + 0.4);
+                } else {
+                  // Seamless partial-width slice for odd-length walls (keeps exact wall height!)
+                  ctx.drawImage(img, 0, 0, 256 * frac, 256, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S * frac + 0.8, S + 0.4);
+                }
+                ctx.restore();
+              },
+            });
+          }
+        }
+
+        // NW back wall (nw -> sw along x = wallX0; image bottom edge (0,256)->(256,128) aligns with pBot -> pTop!)
+        for (let offset = 0; offset < totalY; offset += SEG) {
+          const span = Math.min(SEG, totalY - offset);
+          const gyStart = wallY0 + offset;
+          const pTop = gridToIso(wallX0, gyStart);
+          if (!isIsoVisible(pTop.x, pTop.y, 120)) continue;
+
+          const segMidGy = gyStart + span / 2;
+          const isDoorSeg = room.door.gx <= room.rect.x1 && Math.abs(room.door.gy - segMidGy) <= 1.1;
+          const segIdx = Math.floor(offset / SEG);
+          const img = isDoorSeg
+            ? wallDoorNW ?? wallStoneNW
+            : isActive && segIdx % 2 === 1 && wallWinNW
+              ? wallWinNW
+              : wallStoneNW;
+          if (img) {
+            const frac = span / SEG;
+            drawables.push({
+              depth: computePainterDepth(wallX0, segMidGy, -18),
+              draw: () => {
+                ctx.save();
+                if (!isActive) ctx.globalAlpha = 0.7;
+                if (frac >= 0.99) {
+                  ctx.drawImage(img, pTop.x - S - 0.4, pTop.y - S / 2 - 0.2, S + 0.8, S + 0.4);
+                } else {
+                  ctx.drawImage(
+                    img,
+                    256 * (1 - frac),
+                    0,
+                    256 * frac,
+                    256,
+                    pTop.x - S * frac - 0.4,
+                    pTop.y - S / 2 - 0.2,
+                    S * frac + 0.8,
+                    S + 0.4
+                  );
+                }
+                ctx.restore();
+              },
+            });
+          }
+        }
+
+        // Gothic Stone Corner Pillars (128x256, anchorX=64, anchorY=244 -> crisp corner locking!)
+        if (pillarImg) {
+          const corners: Array<[number, number]> = [
+            [wallX0, wallY0],
+            [room.rect.x2 + 0.5, wallY0],
+            [wallX0, room.rect.y2 + 0.5],
+          ];
+          for (const [cgx, cgy] of corners) {
+            const cp = gridToIso(cgx, cgy);
+            if (!isIsoVisible(cp.x, cp.y, 90)) continue;
+            drawables.push({
+              depth: computePainterDepth(cgx, cgy, -10),
+              draw: () => {
+                const pw = 30;
+                const ph = 60;
+                ctx.drawImage(pillarImg, cp.x - pw / 2, cp.y - ph * (244 / 256), pw, ph);
+              },
+            });
+          }
+        }
+
         // Dynamic Interior Props + Rich Wall Decor (each enters Painter's Sort at its exact (gx, gy)!)
         if (isActive) {
           const wallBookshelfImg = spriteAnimator.getPropImage('bookshelf');
-          const cornerFlowerImg = spriteAnimator.getPropImage('hedge_flower');
+          const pottedPlantImg = spriteAnimator.getArchImage('prop_potted_plant') ?? spriteAnimator.getPropImage('hedge_flower');
           const lecternImg = spriteAnimator.getPropImage('exam_podium');
 
           const decorSpots: Array<{ gx: number; gy: number; img: HTMLImageElement | null; sz: number }> = [
             { gx: room.rect.x1 + 0.55, gy: room.rect.y1 + 0.45, img: wallBookshelfImg, sz: 42 },
             { gx: room.rect.x2 - 0.55, gy: room.rect.y1 + 0.45, img: wallBookshelfImg, sz: 42 },
-            { gx: room.rect.x1 + 0.55, gy: room.rect.y2 - 0.55, img: cornerFlowerImg, sz: 34 },
-            { gx: room.rect.x2 - 0.55, gy: room.rect.y2 - 0.55, img: cornerFlowerImg, sz: 34 },
+            { gx: room.rect.x1 + 0.55, gy: room.rect.y2 - 0.55, img: pottedPlantImg, sz: 36 },
+            { gx: room.rect.x2 - 0.55, gy: room.rect.y2 - 0.55, img: pottedPlantImg, sz: 36 },
           ];
-          if (room.propKind !== 'exam_desk' && room.propKind !== 'portal') {
+          if (room.propKind !== 'exam_desk' && room.propKind !== 'portal' && room.kind !== 'admissions') {
             decorSpots.push({
               gx: room.lectern.gx,
               gy: room.lectern.gy - 0.45,
@@ -1100,11 +1222,32 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             portal: 'prod_portal',
             bookshelf: 'bookshelf',
           };
-          const propImg = spriteAnimator.getPropImage(propKeyMap[room.propKind]);
+          const propImg =
+            room.propKind === 'reception'
+              ? spriteAnimator.getArchImage('prop_welcome_counter') ?? spriteAnimator.getPropImage('desk')
+              : spriteAnimator.getPropImage(propKeyMap[room.propKind]);
+
           for (let i = 0; i < Math.min(stats.seats, room.seatSlots.length); i++) {
             const slot = room.seatSlots[i];
             const p = gridToIso(slot.gx, slot.gy);
             if (!isIsoVisible(p.x, p.y, 100)) continue;
+
+            // Admissions Hall: cute Receptionist standing behind EVERY upgraded registration counter!
+            if (room.kind === 'admissions') {
+              const staffPos = gridToIso(slot.gx - 0.32, slot.gy - 0.32);
+              const staffVariants: CatVariantId[] = ['neon', 'argon', 'helium', 'starlight'];
+              const staffVar = staffVariants[i % staffVariants.length];
+              drawables.push({
+                depth: computePainterDepth(slot.gx - 0.32, slot.gy - 0.32, -2),
+                draw: () => {
+                  ctx.save();
+                  ctx.translate(staffPos.x, staffPos.y);
+                  spriteAnimator.drawStudent(ctx, staffVar, 'SE', nowSec * 0.7 + i, false, 'study', 40);
+                  ctx.restore();
+                },
+              });
+            }
+
             drawables.push({
               depth: computePainterDepth(slot.gx, slot.gy, 0),
               draw: () => {
@@ -1115,13 +1258,13 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                     const pulse = 1 + Math.sin(nowSec * 3.5 + slot.gx) * 0.04;
                     const sz = 78 * pulse;
                     ctx.drawImage(propImg, -sz / 2, -sz + 14, sz, sz);
+                  } else if (room.propKind === 'reception') {
+                    const sz = 54;
+                    ctx.drawImage(propImg, -sz / 2, -sz + 12, sz, sz);
                   } else {
                     const sz = 46;
                     ctx.drawImage(propImg, -sz / 2, -sz + 12, sz, sz);
                   }
-                } else {
-                  ctx.fillStyle = room.accent;
-                  ctx.fillRect(-10, -14, 20, 12);
                 }
                 ctx.restore();
               },
@@ -1319,18 +1462,19 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       drawables.sort((a, b) => a.depth - b.depth);
       for (const d of drawables) d.draw();
 
-      // 3. PURE DARK FOG-OF-WAR (#080912) ON ALL LOCKED WINGS + STRICT LINEAR NEXT-WING ROYAL CHARTER PLAQUE!
+      // 3. DIMMED UNLIT ROOMS SHADOW OVERLAY (rgba(6, 8, 18, 0.72) — real darkened castle halls, NO solid black squares!)
+      // + STRICT LINEAR NEXT-WING ROYAL CHARTER PLAQUE!
       const nextLockedWing = CAMPUS_WINGS.find((w) => !s.unlockedWings.includes(w.id)) ?? null;
       for (const wing of CAMPUS_WINGS) {
         if (s.unlockedWings.includes(wing.id)) continue;
-        const p0 = gridToIso(wing.rect.x1, wing.rect.y1);
-        const p1 = gridToIso(wing.rect.x2, wing.rect.y1);
-        const p2 = gridToIso(wing.rect.x2, wing.rect.y2);
-        const p3 = gridToIso(wing.rect.x1, wing.rect.y2);
+        const p0 = gridToIso(wing.rect.x1 - 0.5, wing.rect.y1 - 0.5);
+        const p1 = gridToIso(wing.rect.x2 + 0.5, wing.rect.y1 - 0.5);
+        const p2 = gridToIso(wing.rect.x2 + 0.5, wing.rect.y2 + 0.5);
+        const p3 = gridToIso(wing.rect.x1 - 0.5, wing.rect.y2 + 0.5);
 
-        // Opaque deep #080912 fog hiding everything underneath (zero spoilers!)
+        // Translucent unlit shadow veil so players see the real darkened stone halls awaiting lanterns!
         ctx.save();
-        ctx.fillStyle = '#080912';
+        ctx.fillStyle = 'rgba(6, 8, 18, 0.72)';
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p1.x, p1.y);

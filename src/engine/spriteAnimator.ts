@@ -26,6 +26,7 @@ interface SpritesManifestV2 {
   };
   tiles?: Record<string, { file: string; w: number; h: number }>;
   props?: Record<string, { file: string; w: number; h: number }>;
+  arch?: Record<string, { file: string; w: number; h: number }>;
 }
 
 interface LoadedStudentSheet {
@@ -62,6 +63,7 @@ export class SpriteAnimator {
   private teacherPortraits: Partial<Record<FacultyId, string>> = {};
   private tileImages: Record<string, HTMLImageElement> = {};
   private propImages: Record<string, HTMLImageElement> = {};
+  private archImages: Record<string, HTMLImageElement> = {};
   private manifestLoaded = false;
 
   public async loadAll(): Promise<void> {
@@ -129,6 +131,29 @@ export class SpriteAnimator {
       };
     }
 
+    // 1c. Preload v2.3 Gothic Architecture Sprite Pack (zero procedural geometric walls!)
+    const directArch: Record<string, string> = {
+      wall_stone_nw: './assets/arch/wall_stone_nw.png',
+      wall_stone_ne: './assets/arch/wall_stone_ne.png',
+      wall_window_nw: './assets/arch/wall_window_nw.png',
+      wall_window_ne: './assets/arch/wall_window_ne.png',
+      wall_doorway_nw: './assets/arch/wall_doorway_nw.png',
+      wall_doorway_ne: './assets/arch/wall_doorway_ne.png',
+      wall_painting_nw: './assets/arch/wall_painting_nw.png',
+      wall_painting_ne: './assets/arch/wall_painting_ne.png',
+      prop_pillar: './assets/arch/prop_pillar.png',
+      prop_foyer_arch: './assets/arch/prop_foyer_arch.png',
+      prop_potted_plant: './assets/arch/prop_potted_plant.png',
+      prop_welcome_counter: './assets/arch/prop_welcome_counter.png',
+    };
+    for (const [key, src] of Object.entries(directArch)) {
+      const img = new Image();
+      img.src = src;
+      img.onload = () => {
+        this.archImages[key] = img;
+      };
+    }
+
     // 2. Load Game Artist's sprites.json v2 manifest
     try {
       const res = await fetch('./assets/sprites/sprites.json', { cache: 'no-cache' });
@@ -185,6 +210,16 @@ export class SpriteAnimator {
           };
         }
       }
+
+      if (manifest.arch) {
+        for (const [key, entry] of Object.entries(manifest.arch)) {
+          const img = new Image();
+          img.src = resolveAssetPath(entry.file);
+          img.onload = () => {
+            this.archImages[key] = img;
+          };
+        }
+      }
     } catch {
       // Fallback safely if manifest unavailable
     }
@@ -197,6 +232,11 @@ export class SpriteAnimator {
 
   public getPropImage(key: string): HTMLImageElement | null {
     const img = this.propImages[key];
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  public getArchImage(key: string): HTMLImageElement | null {
+    const img = this.archImages[key];
     return img && img.complete && img.naturalWidth > 0 ? img : null;
   }
 
@@ -221,15 +261,14 @@ export class SpriteAnimator {
     const sheet = this.studentSheets[variantId];
     if (sheet && sheet.image.complete && sheet.image.naturalWidth > 0) {
       const row = Math.max(0, sheet.directions.indexOf(dir)) % sheet.rows;
-      // 6.5 FPS crisp 4-column walk cycle when moving; gentle rhythmic study/celebrate animation
+      // 8 FPS smooth 4-column true-stride walk cycle — zero extra vertical jitter/bobbing!
       const col = isMoving
-        ? Math.floor(walkCycle * 6.5) % sheet.cols
+        ? Math.floor(walkCycle * 8) % sheet.cols
         : action === 'study' || action === 'celebrate'
-          ? Math.floor(walkCycle * 2.2) % sheet.cols
+          ? Math.floor(walkCycle * 2.4) % sheet.cols
           : 0;
       const sx = col * sheet.frameW;
       const sy = row * sheet.frameH;
-      const strideBob = isMoving ? Math.abs(Math.sin(walkCycle * Math.PI * 3.25)) * 1.8 : 0;
       ctx.drawImage(
         sheet.image,
         sx,
@@ -237,7 +276,7 @@ export class SpriteAnimator {
         sheet.frameW,
         sheet.frameH,
         -size / 2,
-        -size + 5 - strideBob,
+        -size + 5,
         size,
         size
       );

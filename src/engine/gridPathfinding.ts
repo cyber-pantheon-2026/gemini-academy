@@ -28,11 +28,23 @@ function buildWalkableGrid(): boolean[][] {
     grid[17][gx] = true;
   }
 
-  // South Plaza Corridor (gy = 35..37)
-  for (let gx = 21; gx <= 52; gx++) {
+  // South Plaza & Southeast Grand Library Corridor (gy = 35..37, gx = 21..69)
+  for (let gx = 21; gx <= 69; gx++) {
     grid[35][gx] = true;
     grid[36][gx] = true;
     grid[37][gx] = true;
+  }
+
+  // Southeast Library mid-aisle (gy = 44, gx = 47..69)
+  for (let gx = 47; gx <= 69; gx++) {
+    grid[44][gx] = true;
+  }
+
+  // Grand Entrance Foyer open floor (gx = 14..21, gy = 21..31)
+  for (let gy = 21; gy <= 31; gy++) {
+    for (let gx = 14; gx <= 21; gx++) {
+      grid[gy][gx] = true;
+    }
   }
 
   // Vertical Avenues connecting all wings (gx = 21..22, gx = 46..47)
