@@ -16,6 +16,8 @@ export type CatVariantId =
   | 'sakura'
   | 'nebula';
 
+export type WingId = 'core' | 'east_rd' | 'north_sanctum';
+
 export type RoomId =
   | 'admissions'
   | 'pretraining'
@@ -34,6 +36,14 @@ export type SnackRecipeId =
   | 'plasma_boba'
   | 'carbon_espresso';
 
+export type RelicId =
+  | 'starlight_fountain'
+  | 'compute_obelisk'
+  | 'golden_gemini_statue'
+  | 'grand_bookshelf';
+
+export type BoostId = 'gpu_overclock' | 'instant_grad_surge' | 'exam_pass_charm';
+
 export type DaylightPhase = 'dawn' | 'day' | 'dusk' | 'night';
 export type TimeOfDayMode = 'auto' | DaylightPhase;
 export type BuyMode = '1x' | '10x' | 'MAX';
@@ -46,6 +56,44 @@ export interface GridPoint {
   gy: number;
 }
 
+export interface WingDef {
+  id: WingId;
+  rect: { x1: number; y1: number; x2: number; y2: number };
+  unlockCostGold: number;
+  reqReputation: number;
+  accent: string;
+  icon: string;
+  name: LocalizedText;
+  description: LocalizedText;
+}
+
+export interface RelicDef {
+  id: RelicId;
+  gx: number;
+  gy: number;
+  propKey: string;
+  icon: string;
+  accent: string;
+  costGold: number;
+  costGems: number;
+  tuitionBonusPct: number;
+  speedBonusPct: number;
+  examBonusPct: number;
+  gemChanceBonusPct: number;
+  name: LocalizedText;
+  description: LocalizedText;
+}
+
+export interface BoostDef {
+  id: BoostId;
+  icon: string;
+  accent: string;
+  costGems: number;
+  durationSec: number; // 0 = instant
+  name: LocalizedText;
+  description: LocalizedText;
+}
+
 export interface CatVariantDef {
   id: CatVariantId;
   isFounding: boolean;
@@ -55,7 +103,7 @@ export interface CatVariantDef {
   unlockCostGems: number;
   unlockRank: number;
   outputMultiplier: number;
-  examAptitudeBonus: number; // +0.00..+0.15 pass rate bonus
+  examAptitudeBonus: number;
   name: LocalizedText;
   houseTitle: LocalizedText;
   lore: LocalizedText;
@@ -65,14 +113,11 @@ export type RoomKind = 'admissions' | 'training' | 'exam' | 'lounge' | 'producti
 
 export interface RoomDef {
   id: RoomId;
+  wingId: WingId;
   kind: RoomKind;
-  /** Inclusive tile rect on the 24x18 isometric grid */
   rect: { x1: number; y1: number; x2: number; y2: number };
-  /** Corridor entry tile adjacent to the room door */
   door: GridPoint;
-  /** Tile where the assigned Faculty professor stands */
   lectern: GridPoint;
-  /** Up to 8 desk / workstation / bed / portal tiles inside the room */
   seatSlots: GridPoint[];
   accent: string;
   floorA: string;
@@ -152,8 +197,8 @@ export interface RoomProgress {
 }
 
 export interface AudioSettings {
-  bgmVolume: number; // 0..1
-  sfxVolume: number; // 0..1
+  bgmVolume: number;
+  sfxVolume: number;
   muted: boolean;
   playMode: BgmPlayMode;
   currentTrackIndex: number;
@@ -183,8 +228,12 @@ export interface AcademySave {
   buyMode: BuyMode;
   timeMode: TimeOfDayMode;
   audio: AudioSettings;
+  unlockedWings: WingId[];
+  ownedRelics: RelicId[];
+  overclockUntil: number; // ms timestamp
+  examCharmUntil: number; // ms timestamp
   rooms: Record<RoomId, RoomProgress>;
-  faculty: Record<FacultyId, number>; // 0 = not hired, >= 1 = level
+  faculty: Record<FacultyId, number>;
   facultyAssignments: Partial<Record<FacultyId, RoomId | null>>;
   recipes: Record<SnackRecipeId, number>;
   unlockedVariants: CatVariantId[];
@@ -205,6 +254,7 @@ export interface OfflineEarningsReport {
 
 export interface StudentAgent {
   id: number;
+  codeName: string;
   variantId: CatVariantId;
   gx: number;
   gy: number;
@@ -215,11 +265,49 @@ export interface StudentAgent {
   seatIndex: number;
   stage: 'walking' | 'queuing' | 'training' | 'examining' | 'resting' | 'deploying' | 'leaving';
   completedCourses: number;
-  progress: number; // 0..1
+  stamina: number; // 0..100
+  iq: number; // 80..200
+  petBoostSec: number; // >0 = boosted by petting!
+  progress: number;
   durationSec: number;
   hasWizardHat: boolean;
   examResult?: 'pass' | 'fail' | null;
-  statusBubble?: string;
+}
+
+export interface InspectedCharacter {
+  kind: 'student' | 'faculty';
+  id: number | FacultyId;
+  codeName: string;
+  variantId?: CatVariantId;
+  facultyId?: FacultyId;
+  roomId: RoomId;
+  stage?: StudentAgent['stage'];
+  stamina?: number;
+  iq?: number;
+  progress?: number;
+  petBoosted?: boolean;
+}
+
+export interface CollectibleOrb {
+  id: number;
+  gx: number;
+  gy: number;
+  kind: 'mana_orb' | 'dried_fish';
+  rewardGold: number;
+  rewardGems: number;
+  age: number;
+}
+
+export interface VfxParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  age: number;
+  maxAge: number;
+  kind: 'spark' | 'heart' | 'coin' | 'zzz' | 'pillar' | 'cloud';
 }
 
 export interface FloatingPopup {

@@ -52,7 +52,7 @@ export function normalizeAcademySave(rawObj: unknown): AcademySave | null {
   return {
     ...base,
     ...parsed,
-    version: 2,
+    version: 3,
     gold: Number.isFinite(parsed.gold) ? parsed.gold : base.gold,
     gems: typeof parsed.gems === 'number' ? parsed.gems : base.gems,
     reputation: typeof parsed.reputation === 'number' ? parsed.reputation : base.reputation,
@@ -62,6 +62,13 @@ export function normalizeAcademySave(rawObj: unknown): AcademySave | null {
     totalExamsPassed: typeof parsed.totalExamsPassed === 'number' ? parsed.totalExamsPassed : 0,
     totalExamsFailed: typeof parsed.totalExamsFailed === 'number' ? parsed.totalExamsFailed : 0,
     buyMode: parsed.buyMode ?? '1x',
+    unlockedWings:
+      Array.isArray(parsed.unlockedWings) && parsed.unlockedWings.length > 0
+        ? parsed.unlockedWings
+        : base.unlockedWings,
+    ownedRelics: Array.isArray(parsed.ownedRelics) ? parsed.ownedRelics : [],
+    overclockUntil: typeof parsed.overclockUntil === 'number' ? parsed.overclockUntil : 0,
+    examCharmUntil: typeof parsed.examCharmUntil === 'number' ? parsed.examCharmUntil : 0,
     audio: {
       ...base.audio,
       ...(parsed.audio || {}),

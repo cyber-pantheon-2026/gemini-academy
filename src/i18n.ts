@@ -14,10 +14,25 @@ export interface UiCopy {
   perMin: string;
   rankPrefix: string;
   tabCampus: string;
+  tabShop: string;
   tabSnackBar: string;
   tabFaculty: string;
   tabCatDex: string;
   tabQuests: string;
+  shopRelicsTitle: string;
+  shopBoostsTitle: string;
+  shopOwned: string;
+  shopBuyBtn: string;
+  shopActivateBtn: string;
+  wingExpandBtn: string;
+  wingUnlocked: string;
+  wingReqRep: string;
+  petBoostBtn: string;
+  charStamina: string;
+  charIq: string;
+  charModelCode: string;
+  overclockActive: string;
+  examCharmActive: string;
   musicBtn: string;
   cloudBtn: string;
   timeAuto: string;
@@ -99,10 +114,25 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     perMin: '/分',
     rankPrefix: '校長階級',
     tabCampus: '魔法校園',
+    tabShop: '魔法商城',
     tabSnackBar: '魔法食堂',
     tabFaculty: '導師進駐',
     tabCatDex: '貓咪圖鑑',
     tabQuests: '校長任務',
+    shopRelicsTitle: '校園景觀與奇蹟建築',
+    shopBoostsTitle: '限時算力增益道具',
+    shopOwned: '已建造於校園',
+    shopBuyBtn: '購買建造',
+    shopActivateBtn: '立即啟動',
+    wingExpandBtn: '擴建解鎖翼區',
+    wingUnlocked: '已開放',
+    wingReqRep: '需聲望',
+    petBoostBtn: '💖 摸摸頭打氣 (2× 加速)',
+    charStamina: '體力',
+    charIq: '魔導智商',
+    charModelCode: '模型代號',
+    overclockActive: '⚡ GPU 2× 超頻中',
+    examCharmActive: '🛡️ 評測 100% 必過',
     musicBtn: '音樂設定',
     cloudBtn: '雲端存檔',
     timeAuto: '即時天色',
@@ -182,10 +212,25 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     perMin: '/min',
     rankPrefix: 'Headmaster',
     tabCampus: 'Campus',
+    tabShop: 'Shop',
     tabSnackBar: 'Snack Bar',
     tabFaculty: 'Faculty',
     tabCatDex: 'Cat Dex',
     tabQuests: 'Quests',
+    shopRelicsTitle: 'Campus Relics & Landmarks',
+    shopBoostsTitle: 'Timed Compute Boosts',
+    shopOwned: 'Built on Campus',
+    shopBuyBtn: 'Build Relic',
+    shopActivateBtn: 'Activate',
+    wingExpandBtn: 'Expand Wing',
+    wingUnlocked: 'Expanded',
+    wingReqRep: 'Rep Required',
+    petBoostBtn: '💖 Pet / Boost (2× Speed)',
+    charStamina: 'Stamina',
+    charIq: 'Arcane IQ',
+    charModelCode: 'Model ID',
+    overclockActive: '⚡ GPU 2× Overclock',
+    examCharmActive: '🛡️ 100% Exam Charm',
     musicBtn: 'Music',
     cloudBtn: 'Cloud',
     timeAuto: 'Live Sky',
@@ -265,10 +310,25 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     perMin: '/分',
     rankPrefix: '校長ランク',
     tabCampus: '学園施設',
+    tabShop: '魔法商店',
     tabSnackBar: '魔法食堂',
     tabFaculty: '講師配属',
     tabCatDex: '猫図鑑',
     tabQuests: '校長目標',
+    shopRelicsTitle: '学園モニュメント＆装飾',
+    shopBoostsTitle: '時限ブーストアイテム',
+    shopOwned: '建設済み',
+    shopBuyBtn: '購入して設置',
+    shopActivateBtn: '即時発動',
+    wingExpandBtn: '翼区を拡張解放',
+    wingUnlocked: '開放済み',
+    wingReqRep: '必要名声',
+    petBoostBtn: '💖 なでなで応援 (2倍速)',
+    charStamina: 'スタミナ',
+    charIq: '魔導IQ',
+    charModelCode: 'モデルID',
+    overclockActive: '⚡ GPU 2倍発動中',
+    examCharmActive: '🛡️ 試験100%合格中',
     musicBtn: '音楽設定',
     cloudBtn: 'クラウド',
     timeAuto: '実時間空',

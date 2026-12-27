@@ -154,6 +154,8 @@ export class SpriteAnimator {
     if (this.teacherPortraits[id]) return this.teacherPortraits[id]!;
     if (id === 'claude') return './assets/sprites/teacher_claude_portrait.png';
     if (id === 'chatgpt') return './assets/sprites/teacher_chatgpt_portrait.png';
+    if (id === 'grok') return './assets/sprites/teacher_grok_portrait.png';
+    if (id === 'deepseek') return './assets/sprites/teacher_deepseek_portrait.png';
     return null;
   }
 

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": "2.1",
   "directions": [
     "S",
     "SW",
@@ -35,7 +35,9 @@
       "starlight": "sprites/student_starlight_8dir.png",
       "carbon": "sprites/student_carbon_8dir.png",
       "hydrogen": "sprites/student_hydrogen_8dir.png",
-      "neon": "sprites/student_neon_8dir.png"
+      "neon": "sprites/student_neon_8dir.png",
+      "helium": "sprites/student_helium_8dir.png",
+      "argon": "sprites/student_argon_8dir.png"
     }
   },
   "teachers": {
@@ -61,6 +63,14 @@
       "chatgpt": {
         "sheet": "sprites/teacher_chatgpt_sheet.png",
         "portrait": "sprites/teacher_chatgpt_portrait.png"
+      },
+      "grok": {
+        "sheet": "sprites/teacher_grok_sheet.png",
+        "portrait": "sprites/teacher_grok_portrait.png"
+      },
+      "deepseek": {
+        "sheet": "sprites/teacher_deepseek_sheet.png",
+        "portrait": "sprites/teacher_deepseek_portrait.png"
       }
     }
   },
@@ -111,6 +121,21 @@
       "file": "tiles/prop_prod_portal.png",
       "w": 256,
       "h": 256
+    },
+    "fountain": {
+      "file": "tiles/prop_fountain.png",
+      "w": 256,
+      "h": 256
+    },
+    "crystal_obelisk": {
+      "file": "tiles/prop_crystal_obelisk.png",
+      "w": 128,
+      "h": 256
+    },
+    "bookshelf": {
+      "file": "tiles/prop_bookshelf.png",
+      "w": 128,
+      "h": 128
     }
   }
 }

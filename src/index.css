@@ -1,7 +1,17 @@
 :root {
-  --royal-bg: rgba(20, 15, 48, 0.94);
-  --royal-panel: linear-gradient(165deg, rgba(35, 25, 76, 0.96), rgba(18, 13, 44, 0.97));
-  --gold-border: rgba(245, 197, 81, 0.72);
+  --royal-bg: rgba(24, 17, 54, 0.94);
+  --royal-panel:
+    radial-gradient(circle at 12% 18%, rgba(253, 224, 71, 0.12), transparent 42%),
+    radial-gradient(circle at 88% 82%, rgba(168, 85, 247, 0.16), transparent 46%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(253, 224, 71, 0.03) 0px,
+      rgba(253, 224, 71, 0.03) 2px,
+      transparent 2px,
+      transparent 16px
+    ),
+    linear-gradient(165deg, rgba(40, 26, 86, 0.97), rgba(19, 13, 46, 0.98));
+  --gold-border: rgba(245, 197, 81, 0.85);
   --gold-bright: #fde047;
   --gold-deep: #d97706;
   --parchment-tint: #fef3c7;
@@ -228,6 +238,18 @@ body,
   color: #ffffff;
 }
 
+.campus-hint-bar .boost-pill {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.9), rgba(139, 92, 246, 0.92));
+  border-color: #fde047;
+  color: #ffffff;
+}
+
+.shop-section-title {
+  margin: 4px 0 2px;
+  font-size: 14px;
+  color: #fde047;
+}
+
 /* Ornate Room Inspector */
 .facility-inspector {
   position: absolute;
@@ -384,11 +406,16 @@ body,
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  border-radius: 999px;
+  padding: 9px 16px;
+  border-radius: 22px;
   background: var(--royal-panel);
-  border: 2px solid var(--gold-border);
-  box-shadow: 0 12px 32px rgba(8, 6, 24, 0.62);
+  border: 2.5px solid var(--gold-border);
+  outline: 1.5px solid rgba(254, 240, 138, 0.35);
+  outline-offset: -6px;
+  box-shadow:
+    0 14px 36px rgba(8, 6, 24, 0.74),
+    0 0 24px rgba(245, 158, 11, 0.22),
+    inset 0 2px 0 rgba(254, 240, 138, 0.45);
   backdrop-filter: blur(12px);
   max-width: calc(100vw - 16px);
 }
@@ -440,7 +467,7 @@ body,
 .management-drawer {
   position: absolute;
   left: 50%;
-  bottom: 76px;
+  bottom: 78px;
   transform: translateX(-50%);
   z-index: 24;
   width: min(880px, calc(100vw - 20px));
@@ -449,8 +476,13 @@ body,
   flex-direction: column;
   border-radius: 24px;
   background: var(--royal-panel);
-  border: 2.5px solid var(--gold-border);
-  box-shadow: 0 24px 56px rgba(8, 6, 24, 0.75);
+  border: 3px solid var(--gold-border);
+  outline: 1.5px solid rgba(254, 240, 138, 0.3);
+  outline-offset: -7px;
+  box-shadow:
+    0 24px 56px rgba(8, 6, 24, 0.8),
+    0 0 32px rgba(139, 92, 246, 0.25),
+    inset 0 2px 0 rgba(254, 240, 138, 0.42);
   backdrop-filter: blur(14px);
   overflow: hidden;
 }

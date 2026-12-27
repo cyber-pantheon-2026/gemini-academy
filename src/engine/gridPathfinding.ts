@@ -2,24 +2,40 @@ import { GRID_H, GRID_W, ROOMS } from '../data/academyData';
 import type { Dir8, GridPoint } from '../types';
 
 /**
- * Computes walkable tile matrix for the 24x18 cutaway medieval campus.
- * Walkable tiles:
- *   - Central Grand Corridor (gy = 8..9, gx = 1..22)
- *   - Interior of every room (rect x1..x2, y1..y2)
- *   - Doorway tiles bridging rooms into the corridor
+ * Walkable tile matrix for the 32x24 Grand Medieval Campus:
+ *  - Outdoor Courtyard Garden walkways (gx = 2..7, gy = 11..22)
+ *  - Main East-West Grand Corridor (gy = 16..17, gx = 2..29)
+ *  - North Sanctum Corridor (gy = 8..10, gx = 12..24) + vertical connector (gx = 18..19, gy = 8..17)
+ *  - All 8 Room interiors & doorway portals
  */
 function buildWalkableGrid(): boolean[][] {
   const grid: boolean[][] = Array.from({ length: GRID_H }, () =>
     Array.from({ length: GRID_W }, () => false)
   );
 
-  // Central corridor
-  for (let gx = 1; gx <= 22; gx++) {
+  // Outdoor Courtyard Garden
+  for (let gy = 11; gy <= 22; gy++) {
+    for (let gx = 2; gx <= 7; gx++) {
+      grid[gy][gx] = true;
+    }
+  }
+
+  // Main East-West Grand Corridor
+  for (let gx = 2; gx <= 29; gx++) {
+    grid[16][gx] = true;
+    grid[17][gx] = true;
+  }
+
+  // North Sanctum Corridor + Vertical Stairway Connector
+  for (let gx = 9; gx <= 27; gx++) {
     grid[8][gx] = true;
     grid[9][gx] = true;
   }
+  for (let gy = 8; gy <= 17; gy++) {
+    grid[gy][19] = true;
+  }
 
-  // Room interiors & doorway connections
+  // All 8 Rooms + Doors
   for (const r of ROOMS) {
     for (let gy = r.rect.y1; gy <= r.rect.y2; gy++) {
       for (let gx = r.rect.x1; gx <= r.rect.x2; gx++) {
@@ -36,9 +52,6 @@ function buildWalkableGrid(): boolean[][] {
 
 const WALKABLE_GRID = buildWalkableGrid();
 
-/**
- * Returns true if moving directly between two adjacent tiles crosses a solid room divider wall.
- */
 function crossesRoomWall(ax: number, ay: number, bx: number, by: number): boolean {
   const findRoom = (x: number, y: number) =>
     ROOMS.find(
@@ -46,9 +59,8 @@ function crossesRoomWall(ax: number, ay: number, bx: number, by: number): boolea
     );
   const rA = findRoom(ax, ay);
   const rB = findRoom(bx, by);
-  if (rA && rB && rA.id !== rB.id) return true; // Never clip straight between neighboring rooms!
+  if (rA && rB && rA.id !== rB.id) return true;
 
-  // Entering/leaving a room must pass through its doorway column!
   if (rA && !rB) {
     return Math.abs(ax - rA.door.gx) > 1 || Math.abs(by - rA.door.gy) > 1;
   }
@@ -69,9 +81,6 @@ const DIRS_8: Array<[number, number, number]> = [
   [-1, -1, 1.414],
 ];
 
-/**
- * A* 8-directional grid pathfinder respecting cutaway room walls & doorway portals.
- */
 export function findGridPath(start: GridPoint, goal: GridPoint): GridPoint[] {
   const sx = Math.max(0, Math.min(GRID_W - 1, Math.round(start.gx)));
   const sy = Math.max(0, Math.min(GRID_H - 1, Math.round(start.gy)));
@@ -126,7 +135,6 @@ export function findGridPath(start: GridPoint, goal: GridPoint): GridPoint[] {
       if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) continue;
       if (!WALKABLE_GRID[ny][nx]) continue;
       if (crossesRoomWall(cx, cy, nx, ny)) continue;
-      // Prevent diagonal corner cutting through walls
       if (dx !== 0 && dy !== 0) {
         if (
           !WALKABLE_GRID[cy][nx] ||
@@ -154,20 +162,14 @@ export function findGridPath(start: GridPoint, goal: GridPoint): GridPoint[] {
     }
   }
 
-  // Fallback direct waypoint if disconnected
   return [{ gx, gy }];
 }
 
-/**
- * Converts an isometric screen-space velocity vector (vx, vy) into one of the
- * 8 canonical sprite directions: S, SW, W, NW, N, NE, E, SE.
- */
 export function vectorToDir8(dxGrid: number, dyGrid: number): Dir8 {
-  // Project grid delta to isometric screen delta
   const sx = dxGrid - dyGrid;
   const sy = (dxGrid + dyGrid) * 0.5;
   if (Math.hypot(sx, sy) < 1e-4) return 'S';
-  const angle = Math.atan2(sy, sx); // -PI..PI, 0 = E, PI/2 = S
+  const angle = Math.atan2(sy, sx);
   const octant = Math.round(angle / (Math.PI / 4));
   const map: Record<number, Dir8> = {
     0: 'E',

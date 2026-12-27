@@ -50,11 +50,12 @@ describe('Gemini Magic Academy v2.0 — Cutaway Grid, Exponential Economy & Exam
   });
 
   it('routes students through corridors and doorways with A* pathfinding and maps all 8 directions', () => {
-    // Route from Admissions seat (2, 4) to Exam Hall seat (8, 11)
-    const path = findGridPath({ gx: 2, gy: 4 }, { gx: 8, gy: 11 });
-    expect(path.length).toBeGreaterThan(6);
-    expect(path[path.length - 1]).toEqual({ gx: 8, gy: 11 });
-    // Must pass through central corridor (gy = 8 or 9) rather than clipping walls
+    // Route from Admissions seat (9, 13) to Exam Hall seat (10, 4) across 32x24 Grand Campus
+    const path = findGridPath({ gx: 9, gy: 13 }, { gx: 10, gy: 4 });
+    expect(path.length).toBeGreaterThan(10);
+    expect(path[path.length - 1]).toEqual({ gx: 10, gy: 4 });
+    // Must traverse main East-West corridor (gy = 16 or 17) and North corridor (gy = 8 or 9)
+    expect(path.some((pt) => pt.gy === 16 || pt.gy === 17)).toBe(true);
     expect(path.some((pt) => pt.gy === 8 || pt.gy === 9)).toBe(true);
 
     // Verify 8-direction vector mapping
@@ -66,6 +67,25 @@ describe('Gemini Magic Academy v2.0 — Cutaway Grid, Exponential Economy & Exam
     expect(vectorToDir8(0, 1)).toBe('SW');
     expect(vectorToDir8(-1, 0)).toBe('NW');
     expect(vectorToDir8(0, -1)).toBe('NE');
+  });
+
+  it('applies Arcane Shop Relics & Timed Boosts (Overclock 2x & Exam Pass Charm 100%)', () => {
+    const t0 = 1_700_000_000_000;
+    const save = createInitialSave(t0);
+    const baseStats = getRoomStats(save, 'pretraining', t0);
+
+    // Buy Starlight Fountain (+25% tuition) & Compute Obelisk (+20% speed)
+    save.ownedRelics = ['starlight_fountain', 'compute_obelisk'];
+    const relicStats = getRoomStats(save, 'pretraining', t0);
+    expect(relicStats.outputGold).toBeGreaterThan(baseStats.outputGold);
+    expect(relicStats.durationSec).toBeLessThan(baseStats.durationSec);
+
+    // Activate GPU Overclock 2x & Guaranteed Exam Charm
+    save.overclockUntil = t0 + 300_000;
+    save.examCharmUntil = t0 + 180_000;
+    const boostedStats = getRoomStats(save, 'pretraining', t0);
+    expect(boostedStats.outputGold).toBeGreaterThanOrEqual(relicStats.outputGold * 1.9);
+    expect(getExamPassRate(save, 'starlight', t0)).toBe(1.0);
   });
 
   it('scales Benchmark Exam pass rate and room output with Faculty assignment & upgrades', () => {
@@ -112,11 +132,12 @@ describe('Gemini Magic Academy v2.0 — Cutaway Grid, Exponential Economy & Exam
     expect(resolveDaylightPhase(new Date(2026, 0, 1, 6, 0), 'auto')).toBe('dawn');
     expect(resolveDaylightPhase(new Date(2026, 0, 1, 22, 0), 'auto')).toBe('night');
 
-    // Backward-compatible v1 -> v2 migration
+    // Backward-compatible v1 -> v3 migration
     const migrated = normalizeAcademySave({ gold: 500, soundEnabled: false });
     expect(migrated).not.toBeNull();
-    expect(migrated!.version).toBe(2);
+    expect(migrated!.version).toBe(3);
     expect(migrated!.audio.muted).toBe(true);
-    expect(migrated!.rooms.exam.unlocked).toBe(true);
+    expect(migrated!.unlockedWings).toContain('core');
+    expect(migrated!.rooms.pretraining.unlocked).toBe(true);
   });
 });

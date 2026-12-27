@@ -2,6 +2,7 @@ import {
   CAT_VARIANT_MAP,
   FACULTY_MAP,
   HEADMASTER_RANKS,
+  RELIC_MAP,
   ROOMS,
   ROOM_MAP,
   SNACK_RECIPES,
@@ -25,13 +26,10 @@ import type {
 export const MAX_OFFLINE_SECONDS = 24 * 60 * 60;
 export const MIN_OFFLINE_POPUP_SECONDS = 60;
 
-// Exponential growth rates per upgrade attribute
 export const GROWTH_OUTPUT = 1.20;
 export const GROWTH_SPEED = 1.24;
 export const GROWTH_EXAM = 1.28;
 export const GROWTH_SEAT = 1.68;
-
-export const MILESTONE_LEVELS = [10, 25, 50, 100] as const;
 
 export function getMilestoneMultiplier(level: number): number {
   let mult = 1;
@@ -50,10 +48,6 @@ export function getNextMilestone(level: number): { target: number; mult: number 
   return null;
 }
 
-/**
- * Exact closed-form exponential bulk upgrade calculator for 1x / 10x / MAX.
- * Cost of upgrading from level L (1-indexed) to L+1 is `baseCost * growth^(L - 1)`.
- */
 export function computeBulkUpgrade(
   baseCost: number,
   growth: number,
@@ -78,7 +72,6 @@ export function computeBulkUpgrade(
     return { count: n, totalCost: Math.round(total) };
   }
 
-  // MAX mode: solve firstCost * (growth^n - 1) / (growth - 1) <= availableGold
   if (availableGold < firstCost) {
     return { count: 1, totalCost: Math.round(firstCost) };
   }
@@ -93,26 +86,26 @@ export function computeBulkUpgrade(
 export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'): AcademySave {
   const rooms = {} as Record<RoomId, RoomProgress>;
   for (const r of ROOMS) {
-    const unlocked = r.unlockCostGold === 0;
+    const startUnlocked = r.wingId === 'core' && r.unlockCostGold === 0;
     rooms[r.id] = {
-      unlocked,
-      outputLevel: unlocked ? 1 : 0,
-      seatLevel: unlocked ? 1 : 0,
-      speedLevel: unlocked ? 1 : 0,
-      examLevel: unlocked ? 1 : 0,
+      unlocked: startUnlocked,
+      outputLevel: startUnlocked ? 1 : 0,
+      seatLevel: startUnlocked ? 1 : 0,
+      speedLevel: startUnlocked ? 1 : 0,
+      examLevel: startUnlocked ? 1 : 0,
     };
   }
 
   return {
-    version: 2,
+    version: 3,
     locale,
     createdAt: nowMs,
     updatedAt: nowMs,
     lastSavedAt: nowMs,
-    gold: 260,
-    gems: 14,
+    gold: 280,
+    gems: 16,
     reputation: 0,
-    totalGoldEarned: 260,
+    totalGoldEarned: 280,
     totalGraduates: 0,
     totalExamsPassed: 0,
     totalExamsFailed: 0,
@@ -126,6 +119,10 @@ export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'):
       playMode: 'order',
       currentTrackIndex: 0,
     },
+    unlockedWings: ['core'],
+    ownedRelics: [],
+    overclockUntil: 0,
+    examCharmUntil: 0,
     rooms,
     faculty: {
       claude: 0,
@@ -160,6 +157,35 @@ export function resolveDaylightPhase(nowDate: Date, mode: TimeOfDayMode): Daylig
   return 'night';
 }
 
+export function getRelicBonuses(save: AcademySave) {
+  let tuitionPct = 0;
+  let speedPct = 0;
+  let examPct = 0;
+  let gemChancePct = 0;
+  for (const id of save.ownedRelics || []) {
+    const def = RELIC_MAP[id];
+    if (!def) continue;
+    tuitionPct += def.tuitionBonusPct;
+    speedPct += def.speedBonusPct;
+    examPct += def.examBonusPct;
+    gemChancePct += def.gemChanceBonusPct;
+  }
+  return {
+    tuitionMult: 1 + tuitionPct / 100,
+    speedMult: 1 + speedPct / 100,
+    examBonus: examPct / 100,
+    gemChanceBonus: gemChancePct / 100,
+  };
+}
+
+export function isOverclockActive(save: AcademySave, nowMs = Date.now()): boolean {
+  return (save.overclockUntil || 0) > nowMs;
+}
+
+export function isExamCharmActive(save: AcademySave, nowMs = Date.now()): boolean {
+  return (save.examCharmUntil || 0) > nowMs;
+}
+
 export function getAssignedFacultyForRoom(save: AcademySave, roomId: RoomId): FacultyId | null {
   for (const id of Object.keys(save.facultyAssignments) as FacultyId[]) {
     if ((save.faculty[id] || 0) > 0 && save.facultyAssignments[id] === roomId) {
@@ -191,13 +217,20 @@ export interface ComputedRoomStats {
   assignedFaculty: FacultyId | null;
 }
 
-export function getRoomStats(save: AcademySave, id: RoomId): ComputedRoomStats {
+export function getRoomStats(
+  save: AcademySave,
+  id: RoomId,
+  nowMs = Date.now()
+): ComputedRoomStats {
   const def = ROOM_MAP[id];
   const prog = save.rooms[id];
   const outLvl = Math.max(1, prog.outputLevel || 1);
   const seatLvl = Math.max(1, prog.seatLevel || 1);
   const spdLvl = Math.max(1, prog.speedLevel || 1);
   const examLvl = Math.max(1, prog.examLevel || 1);
+
+  const relics = getRelicBonuses(save);
+  const overclockMult = isOverclockActive(save, nowMs) ? 2 : 1;
 
   const assignedFaculty = getAssignedFacultyForRoom(save, id);
   let facSpeedMult = 1;
@@ -214,8 +247,8 @@ export function getRoomStats(save: AcademySave, id: RoomId): ComputedRoomStats {
   }
 
   const seats = Math.min(def.maxSeats, def.baseSeats + (seatLvl - 1));
-  const speedFactor = (1 + (spdLvl - 1) * 0.14) * facSpeedMult;
-  const durationSec = Math.max(1.1, def.baseDurationSec / speedFactor);
+  const speedFactor = (1 + (spdLvl - 1) * 0.14) * facSpeedMult * relics.speedMult * overclockMult;
+  const durationSec = Math.max(0.9, def.baseDurationSec / speedFactor);
 
   const milestoneMult = getMilestoneMultiplier(outLvl);
   const outputGold = Math.round(
@@ -223,6 +256,8 @@ export function getRoomStats(save: AcademySave, id: RoomId): ComputedRoomStats {
       Math.pow(1.18, outLvl - 1) *
       milestoneMult *
       facOutputMult *
+      relics.tuitionMult *
+      overclockMult *
       getHeadmasterOutputMultiplier(save) *
       getAverageVariantOutputMultiplier(save)
   );
@@ -241,18 +276,21 @@ export function getRoomStats(save: AcademySave, id: RoomId): ComputedRoomStats {
   };
 }
 
-/**
- * Computes the Benchmark Exam pass probability (0.35 .. 0.98) for a student variant.
- */
-export function getExamPassRate(save: AcademySave, variantId?: CatVariantId): number {
-  let pass = 0.42; // Base starting pass rate so early exams feel tense & meaningful!
-  const examStats = getRoomStats(save, 'exam');
+export function getExamPassRate(
+  save: AcademySave,
+  variantId?: CatVariantId,
+  nowMs = Date.now()
+): number {
+  if (isExamCharmActive(save, nowMs)) return 1.0;
+
+  const relics = getRelicBonuses(save);
+  let pass = 0.44 + relics.examBonus;
+  const examStats = getRoomStats(save, 'exam', nowMs);
   pass += examStats.examPassContribution;
 
-  // Unlocked training rooms & RLHF alignment lab boost exam pass rate
   for (const r of ROOMS) {
     if (r.kind === 'training' && save.rooms[r.id].unlocked) {
-      pass += getRoomStats(save, r.id).examPassContribution * 0.45;
+      pass += getRoomStats(save, r.id, nowMs).examPassContribution * 0.45;
     }
   }
 
@@ -264,10 +302,16 @@ export function getExamPassRate(save: AcademySave, variantId?: CatVariantId): nu
   return Math.max(0.35, Math.min(0.98, pass));
 }
 
-export function getRecipeRevenuePerSec(save: AcademySave, id: SnackRecipeId): number {
+export function getRecipeRevenuePerSec(
+  save: AcademySave,
+  id: SnackRecipeId,
+  nowMs = Date.now()
+): number {
   const lvl = save.recipes[id] || 0;
   if (lvl <= 0 || !save.rooms.lounge.unlocked) return 0;
   const def = SNACK_RECIPE_MAP[id];
+  const relics = getRelicBonuses(save);
+  const overclockMult = isOverclockActive(save, nowMs) ? 2 : 1;
   const loungeMult = 1 + Math.max(0, save.rooms.lounge.outputLevel - 1) * 0.18;
   const assignedLounge = getAssignedFacultyForRoom(save, 'lounge');
   const grokMult =
@@ -276,7 +320,14 @@ export function getRecipeRevenuePerSec(save: AcademySave, id: SnackRecipeId): nu
       : assignedLounge
         ? 1 + (save.faculty[assignedLounge] || 1) * 0.12
         : 1;
-  return def.baseRevenuePerSec * Math.pow(1.25, lvl - 1) * loungeMult * grokMult;
+  return (
+    def.baseRevenuePerSec *
+    Math.pow(1.25, lvl - 1) *
+    loungeMult *
+    grokMult *
+    relics.tuitionMult *
+    overclockMult
+  );
 }
 
 export function getRecipeUpgradeCost(save: AcademySave, id: SnackRecipeId): number {
@@ -303,15 +354,16 @@ export interface EconomyRates {
   gemChancePerGraduate: number;
 }
 
-export function getEconomyRates(save: AcademySave): EconomyRates {
-  const admStats = getRoomStats(save, 'admissions');
+export function getEconomyRates(save: AcademySave, nowMs = Date.now()): EconomyRates {
+  const admStats = getRoomStats(save, 'admissions', nowMs);
   const arrivalRate = admStats.seats / (admStats.durationSec * 2.0);
+  const relics = getRelicBonuses(save);
 
   let trainingRate = 0;
   let weightedTrainingGold = 0;
   for (const r of ROOMS) {
     if (r.kind !== 'training' || !save.rooms[r.id].unlocked) continue;
-    const st = getRoomStats(save, r.id);
+    const st = getRoomStats(save, r.id, nowMs);
     const rate = st.seats / st.durationSec;
     trainingRate += rate;
     weightedTrainingGold += rate * st.outputGold;
@@ -320,29 +372,34 @@ export function getEconomyRates(save: AcademySave): EconomyRates {
   const effectiveTrainRate = Math.min(arrivalRate * 1.4, trainingRate);
   const avgTrainGold = trainingRate > 0 ? weightedTrainingGold / trainingRate : 0;
 
-  const avgExamPassRate = getExamPassRate(save);
-  const examStats = getRoomStats(save, 'exam');
-  const prodStats = getRoomStats(save, 'production');
+  const northUnlocked = save.unlockedWings.includes('north_sanctum');
+  const avgExamPassRate = getExamPassRate(save, undefined, nowMs);
+  const examStats = getRoomStats(save, 'exam', nowMs);
+  const prodStats = getRoomStats(save, 'production', nowMs);
 
-  const graduatesPerSec = Math.max(
-    0.04,
-    Math.min(effectiveTrainRate, examStats.seats / examStats.durationSec) *
-      avgExamPassRate *
-      0.55
-  );
+  const graduatesPerSec = northUnlocked
+    ? Math.max(
+        0.05,
+        Math.min(effectiveTrainRate, examStats.seats / examStats.durationSec) *
+          avgExamPassRate *
+          0.55
+      )
+    : Math.max(0.04, effectiveTrainRate * 0.45);
 
-  const tuitionGoldPerSec =
-    effectiveTrainRate * avgTrainGold +
-    graduatesPerSec * (prodStats.outputGold + examStats.outputGold);
+  const prodBonus = northUnlocked ? (prodStats.outputGold + examStats.outputGold) * 1.4 : 42;
+  const tuitionGoldPerSec = effectiveTrainRate * avgTrainGold + graduatesPerSec * prodBonus;
 
   let snackBarGoldPerSec = 0;
   for (const rec of SNACK_RECIPES) {
-    snackBarGoldPerSec += getRecipeRevenuePerSec(save, rec.id);
+    snackBarGoldPerSec += getRecipeRevenuePerSec(save, rec.id, nowMs);
   }
 
   const deepseekBonus =
     (save.faculty.deepseek || 0) > 0 ? (save.faculty.deepseek || 0) * 0.05 : 0;
-  const gemChancePerGraduate = Math.min(0.8, 0.22 + deepseekBonus);
+  const gemChancePerGraduate = Math.min(
+    0.85,
+    0.22 + deepseekBonus + relics.gemChanceBonus
+  );
 
   return {
     graduatesPerSec,
@@ -376,7 +433,7 @@ export function computeOfflineEarnings(
     };
   }
 
-  const rates = getEconomyRates(save);
+  const rates = getEconomyRates(save, nowMs);
   const offlineFactor = 0.85;
   const graduatesEarned = Math.floor(rates.graduatesPerSec * effectiveSeconds * offlineFactor);
   const tuitionGold = Math.round(rates.tuitionGoldPerSec * effectiveSeconds * offlineFactor);
@@ -444,9 +501,6 @@ export function getNextHeadmasterRank(save: AcademySave) {
   return HEADMASTER_RANKS.find((r) => r.rank === save.headmasterRank + 1) ?? null;
 }
 
-/**
- * Formats large exponential tycoon numbers cleanly across K / M / B / T / Qa / Qi.
- */
 export function formatNumber(n: number): string {
   if (!Number.isFinite(n)) return '0';
   const abs = Math.abs(n);

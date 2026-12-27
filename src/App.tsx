@@ -25,13 +25,18 @@ import {
 } from 'lucide-react';
 import {
   ACADEMY_QUESTS,
+  ARCANE_BOOSTS,
+  ARCANE_RELICS,
+  CAMPUS_WINGS,
   CAT_VARIANTS,
+  CAT_VARIANT_MAP,
   FACULTY_LIST,
   FACULTY_MAP,
   HEADMASTER_RANKS,
   ROOMS,
   ROOM_MAP,
   SNACK_RECIPES,
+  WING_MAP,
 } from './data/academyData';
 import {
   GROWTH_EXAM,
@@ -54,6 +59,8 @@ import {
   getRecipeRevenuePerSec,
   getRecipeUpgradeCost,
   getRoomStats,
+  isExamCharmActive,
+  isOverclockActive,
   resolveDaylightPhase,
 } from './engine/simulation';
 import {
@@ -73,17 +80,21 @@ import { CampusCanvas } from './components/CampusCanvas';
 import type {
   AcademySave,
   BgmPlayMode,
+  BoostId,
   BuyMode,
   CatVariantId,
   FacultyId,
+  InspectedCharacter,
   Locale,
   OfflineEarningsReport,
+  RelicId,
   RoomId,
   SnackRecipeId,
   TimeOfDayMode,
+  WingId,
 } from './types';
 
-type DrawerTab = 'campus' | 'snackbar' | 'faculty' | 'catdex' | 'quests' | null;
+type DrawerTab = 'campus' | 'shop' | 'snackbar' | 'faculty' | 'catdex' | 'quests' | null;
 
 const TIME_MODES: TimeOfDayMode[] = ['auto', 'dawn', 'day', 'dusk', 'night'];
 const BUY_MODES: BuyMode[] = ['1x', '10x', 'MAX'];
@@ -104,6 +115,10 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<DrawerTab>(null);
   const [selectedRoom, setSelectedRoom] = useState<RoomId | null>(null);
+  const [selectedWing, setSelectedWing] = useState<WingId | null>(null);
+  const [inspectedChar, setInspectedChar] = useState<InspectedCharacter | null>(null);
+  const [petPulse, setPetPulse] = useState<{ studentId: number; seq: number } | null>(null);
+  const [surgeSeq, setSurgeSeq] = useState(0);
   const [congestedIds, setCongestedIds] = useState<RoomId[]>([]);
   const [nowDate, setNowDate] = useState(() => new Date());
   const [toast, setToast] = useState<string | null>(null);
@@ -249,6 +264,104 @@ export default function App() {
       updatedAt: Date.now(),
     }));
   }, []);
+
+  const handleCollectOrb = useCallback(
+    (gold: number, gems: number, label: string) => {
+      academyAudio.playCoin();
+      setSave((prev) => ({
+        ...prev,
+        gold: prev.gold + gold,
+        gems: prev.gems + gems,
+        totalGoldEarned: prev.totalGoldEarned + gold,
+        updatedAt: Date.now(),
+      }));
+      showToast(label);
+    },
+    [showToast]
+  );
+
+  const handleUnlockWing = (wingId: WingId) => {
+    const wing = WING_MAP[wingId];
+    if (
+      save.unlockedWings.includes(wingId) ||
+      save.gold < wing.unlockCostGold ||
+      save.reputation < wing.reqReputation
+    ) {
+      return;
+    }
+    academyAudio.playUpgrade();
+    setSave((prev) => {
+      const nextRooms = { ...prev.rooms };
+      // Auto-open starter rooms inside newly expanded wing (exam + production for north, physics for east)
+      for (const r of ROOMS) {
+        if (r.wingId === wingId && r.unlockCostGold === 0) {
+          nextRooms[r.id] = { unlocked: true, outputLevel: 1, seatLevel: 1, speedLevel: 1, examLevel: 1 };
+        }
+      }
+      return {
+        ...prev,
+        gold: prev.gold - wing.unlockCostGold,
+        unlockedWings: [...prev.unlockedWings, wingId],
+        rooms: nextRooms,
+        updatedAt: Date.now(),
+      };
+    });
+    setSelectedWing(null);
+    showToast(`✨ ${pickText(wing.name, locale)}`);
+  };
+
+  const handleBuyRelic = (relicId: RelicId) => {
+    const relic = ARCANE_RELICS.find((r) => r.id === relicId);
+    if (!relic || save.ownedRelics.includes(relicId)) return;
+    if (save.gold < relic.costGold || save.gems < relic.costGems) return;
+    academyAudio.playUpgrade();
+    setSave((prev) => ({
+      ...prev,
+      gold: prev.gold - relic.costGold,
+      gems: prev.gems - relic.costGems,
+      ownedRelics: [...prev.ownedRelics, relicId],
+      updatedAt: Date.now(),
+    }));
+    showToast(`${relic.icon} ${pickText(relic.name, locale)}`);
+  };
+
+  const handleBuyBoost = (boostId: BoostId) => {
+    const boost = ARCANE_BOOSTS.find((b) => b.id === boostId);
+    if (!boost || save.gems < boost.costGems) return;
+    academyAudio.playUpgrade();
+    const now = Date.now();
+    if (boostId === 'gpu_overclock') {
+      setSave((prev) => ({
+        ...prev,
+        gems: prev.gems - boost.costGems,
+        overclockUntil: Math.max(now, prev.overclockUntil) + boost.durationSec * 1000,
+        updatedAt: now,
+      }));
+      showToast(copy.overclockActive);
+    } else if (boostId === 'exam_pass_charm') {
+      setSave((prev) => ({
+        ...prev,
+        gems: prev.gems - boost.costGems,
+        examCharmUntil: Math.max(now, prev.examCharmUntil) + boost.durationSec * 1000,
+        updatedAt: now,
+      }));
+      showToast(copy.examCharmActive);
+    } else if (boostId === 'instant_grad_surge') {
+      const surgeGold = Math.max(250, Math.round(rates.totalGoldPerSec * 1800));
+      const surgeGrads = Math.max(5, Math.round(rates.graduatesPerMin * 10));
+      setSave((prev) => ({
+        ...prev,
+        gems: prev.gems - boost.costGems,
+        gold: prev.gold + surgeGold,
+        totalGoldEarned: prev.totalGoldEarned + surgeGold,
+        totalGraduates: prev.totalGraduates + surgeGrads,
+        reputation: prev.reputation + surgeGrads * 2,
+        updatedAt: now,
+      }));
+      setSurgeSeq((s) => s + 1);
+      showToast(`🚀 +${formatNumber(surgeGold)}G · +${surgeGrads}🎓`);
+    }
+  };
 
   const handleClaimOffline = () => {
     if (!offlineReport) return;
@@ -507,17 +620,36 @@ export default function App() {
 
   return (
     <div className={`academy-app daylight-${daylight}`} data-testid="academy-app">
-      {/* Cutaway 24x18 Isometric Medieval Grid Campus */}
+      {/* Cutaway 32x24 Grand Medieval Grid Campus */}
       <CampusCanvas
         save={save}
         locale={locale}
         daylight={daylight}
         selectedRoomId={selectedRoom}
+        petPulse={petPulse}
+        surgeSeq={surgeSeq}
         onSelectRoom={(id) => {
           academyAudio.playClick();
           setSelectedRoom(id);
+          setSelectedWing(null);
+          setInspectedChar(null);
           setActiveTab(null);
         }}
+        onSelectLockedWing={(wingId) => {
+          academyAudio.playClick();
+          setSelectedWing(wingId);
+          setSelectedRoom(null);
+          setInspectedChar(null);
+          setActiveTab(null);
+        }}
+        onInspectCharacter={(char) => {
+          academyAudio.playClick();
+          setInspectedChar(char);
+          setSelectedRoom(null);
+          setSelectedWing(null);
+          setActiveTab(null);
+        }}
+        onCollectOrb={handleCollectOrb}
         onTrainingComplete={handleTrainingComplete}
         onExamResult={handleExamResult}
         onProductionDeploy={handleProductionDeploy}
@@ -617,13 +749,132 @@ export default function App() {
         </div>
       </header>
 
-      {/* Helpful Campus Hint Bar */}
+      {/* Helpful Campus Hint Bar + Active Boost Indicators */}
       <div className="campus-hint-bar">
         <span>{copy.campusHint}</span>
+        {isOverclockActive(save) && (
+          <span className="boost-pill">{copy.overclockActive}</span>
+        )}
+        {isExamCharmActive(save) && (
+          <span className="boost-pill">{copy.examCharmActive}</span>
+        )}
         {congestedIds.length > 0 && (
           <span className="congestion-pill">⚠️ {copy.queueCongested}</span>
         )}
       </div>
+
+      {/* Interactive Character Inspector Card (Click any Gemini Cat on Campus!) */}
+      {inspectedChar && (
+        <aside className="facility-inspector char-inspector" data-testid="character-inspector">
+          <div className="inspector-head">
+            <div className="inspector-title-row">
+              {inspectedChar.variantId && CAT_VARIANT_MAP[inspectedChar.variantId]?.spriteUrl ? (
+                <div
+                  className="cat-avatar-frame"
+                  style={{
+                    background: `linear-gradient(135deg, ${CAT_VARIANT_MAP[inspectedChar.variantId].palette[0]}, ${CAT_VARIANT_MAP[inspectedChar.variantId].palette[2]})`,
+                  }}
+                >
+                  <img
+                    src={CAT_VARIANT_MAP[inspectedChar.variantId].spriteUrl}
+                    alt={inspectedChar.codeName}
+                  />
+                </div>
+              ) : (
+                <span className="inspector-icon" style={{ background: '#8b5cf6' }}>
+                  🐱
+                </span>
+              )}
+              <div>
+                <h3>
+                  {inspectedChar.variantId
+                    ? pickText(CAT_VARIANT_MAP[inspectedChar.variantId].name, locale)
+                    : inspectedChar.codeName}
+                </h3>
+                <p>
+                  {copy.charModelCode}: {inspectedChar.codeName}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="close-x-btn"
+              onClick={() => setInspectedChar(null)}
+              aria-label={copy.closeBtn}
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="inspector-stats" style={{ marginTop: 10 }}>
+            <div className="stat-row">
+              <span>{copy.charStamina}</span>
+              <strong>{inspectedChar.stamina ?? 100}%</strong>
+            </div>
+            <div className="stat-row">
+              <span>{copy.charIq}</span>
+              <strong>{inspectedChar.iq ?? 120}</strong>
+            </div>
+            {inspectedChar.kind === 'student' && typeof inspectedChar.id === 'number' && (
+              <button
+                type="button"
+                className="action-btn gold full"
+                data-testid="pet-student-btn"
+                onClick={() => {
+                  academyAudio.playUpgrade();
+                  setPetPulse({ studentId: inspectedChar.id as number, seq: Date.now() });
+                  setInspectedChar((prev) =>
+                    prev
+                      ? { ...prev, stamina: Math.min(100, (prev.stamina ?? 80) + 25), petBoosted: true }
+                      : null
+                  );
+                }}
+              >
+                {copy.petBoostBtn}
+              </button>
+            )}
+          </div>
+        </aside>
+      )}
+
+      {/* Locked Wing Expansion Card */}
+      {selectedWing && WING_MAP[selectedWing] && (
+        <aside className="facility-inspector" data-testid="wing-inspector">
+          <div className="inspector-head">
+            <div className="inspector-title-row">
+              <span className="inspector-icon" style={{ background: WING_MAP[selectedWing].accent }}>
+                {WING_MAP[selectedWing].icon}
+              </span>
+              <div>
+                <h3>{pickText(WING_MAP[selectedWing].name, locale)}</h3>
+                <p>
+                  {copy.wingReqRep}: ⭐ {save.reputation} / {WING_MAP[selectedWing].reqReputation}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="close-x-btn"
+              onClick={() => setSelectedWing(null)}
+              aria-label={copy.closeBtn}
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <p className="inspector-desc">{pickText(WING_MAP[selectedWing].description, locale)}</p>
+          <button
+            type="button"
+            className="action-btn gold full"
+            data-testid="expand-wing-btn"
+            disabled={
+              save.gold < WING_MAP[selectedWing].unlockCostGold ||
+              save.reputation < WING_MAP[selectedWing].reqReputation
+            }
+            onClick={() => handleUnlockWing(selectedWing)}
+          >
+            {copy.wingExpandBtn} ({formatNumber(WING_MAP[selectedWing].unlockCostGold)} G)
+          </button>
+        </aside>
+      )}
 
       {/* Ornate Room Inspector (with 1x / 10x / MAX exponential upgrades & Milestone bar!) */}
       {selectedDef && selectedProg && selectedStats && (
@@ -835,11 +1086,21 @@ export default function App() {
         </aside>
       )}
 
-      {/* Ornate Medieval Bottom Dock */}
-      <nav className="bottom-dock" data-testid="bottom-dock">
+      {/* Ornate Medieval Bottom Dock (Custom Gilded Texture!) */}
+      <nav
+        className="bottom-dock"
+        data-testid="bottom-dock"
+        style={{
+          backgroundImage:
+            "linear-gradient(180deg, rgba(24,17,56,0.45), rgba(16,11,40,0.65)), url('./assets/ui/ui_dock_panel.png')",
+          backgroundSize: '100% 100%',
+          backgroundPosition: 'center',
+        }}
+      >
         {(
           [
             ['campus', '🏰', copy.tabCampus],
+            ['shop', '🛍️', copy.tabShop],
             ['snackbar', '🍜', copy.tabSnackBar],
             ['faculty', '👩‍🏫', copy.tabFaculty],
             ['catdex', '🐱', copy.tabCatDex],
@@ -854,6 +1115,8 @@ export default function App() {
             onClick={() => {
               academyAudio.playClick();
               setSelectedRoom(null);
+              setSelectedWing(null);
+              setInspectedChar(null);
               setActiveTab((prev) => (prev === tab ? null : tab));
             }}
           >
@@ -866,12 +1129,22 @@ export default function App() {
         ))}
       </nav>
 
-      {/* Slide-Up Management Drawer */}
+      {/* Slide-Up Management Drawer (Custom Medieval Filigree Texture!) */}
       {activeTab && (
-        <section className="management-drawer" data-testid={`drawer-${activeTab}`}>
+        <section
+          className="management-drawer"
+          data-testid={`drawer-${activeTab}`}
+          style={{
+            backgroundImage:
+              "linear-gradient(165deg, rgba(28,20,66,0.88), rgba(16,11,40,0.94)), url('./assets/ui/ui_drawer_texture.png')",
+            backgroundSize: 'cover, 280px 280px',
+            backgroundRepeat: 'no-repeat, repeat',
+          }}
+        >
           <div className="drawer-header">
             <h2>
               {activeTab === 'campus' && `🏰 ${copy.tabCampus}`}
+              {activeTab === 'shop' && `🛍️ ${copy.tabShop}`}
               {activeTab === 'snackbar' && `🍜 ${copy.tabSnackBar}`}
               {activeTab === 'faculty' && `👩‍🏫 ${copy.tabFaculty}`}
               {activeTab === 'catdex' && `🐱 ${copy.tabCatDex}`}
@@ -888,6 +1161,77 @@ export default function App() {
           </div>
 
           <div className="drawer-body">
+            {/* Arcane Shop Tab: Relics, Boosts & Rare Cat Summons */}
+            {activeTab === 'shop' && (
+              <div className="drawer-grid-wrap">
+                <h3 className="shop-section-title">🏛️ {copy.shopRelicsTitle}</h3>
+                <div className="card-grid">
+                  {ARCANE_RELICS.map((relic) => {
+                    const owned = save.ownedRelics.includes(relic.id);
+                    const canAfford = save.gold >= relic.costGold && save.gems >= relic.costGems;
+                    return (
+                      <div key={relic.id} className="mgmt-card">
+                        <div className="mgmt-card-top">
+                          <span className="mgmt-icon" style={{ background: relic.accent }}>
+                            {relic.icon}
+                          </span>
+                          <div>
+                            <h4>{pickText(relic.name, locale)}</h4>
+                            <small>
+                              {relic.costGold > 0 ? `${formatNumber(relic.costGold)}G` : ''}
+                              {relic.costGems > 0 ? ` · ${relic.costGems}💎` : ''}
+                            </small>
+                          </div>
+                        </div>
+                        <p className="mgmt-desc">{pickText(relic.description, locale)}</p>
+                        {owned ? (
+                          <div className="cat-unlocked-bar">
+                            <span>✨ {copy.shopOwned}</span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="action-btn gold compact"
+                            disabled={!canAfford}
+                            data-testid={`buy-relic-${relic.id}`}
+                            onClick={() => handleBuyRelic(relic.id)}
+                          >
+                            {copy.shopBuyBtn}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <h3 className="shop-section-title">⚡ {copy.shopBoostsTitle}</h3>
+                <div className="card-grid">
+                  {ARCANE_BOOSTS.map((boost) => (
+                    <div key={boost.id} className="mgmt-card">
+                      <div className="mgmt-card-top">
+                        <span className="mgmt-icon" style={{ background: boost.accent }}>
+                          {boost.icon}
+                        </span>
+                        <div>
+                          <h4>{pickText(boost.name, locale)}</h4>
+                          <small>{boost.costGems} 💎</small>
+                        </div>
+                      </div>
+                      <p className="mgmt-desc">{pickText(boost.description, locale)}</p>
+                      <button
+                        type="button"
+                        className="action-btn gem compact"
+                        disabled={save.gems < boost.costGems}
+                        data-testid={`buy-boost-${boost.id}`}
+                        onClick={() => handleBuyBoost(boost.id)}
+                      >
+                        {copy.shopActivateBtn} ({boost.costGems} 💎)
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {/* 1. Campus Rooms & Prestige */}
             {activeTab === 'campus' && (
               <div className="drawer-grid-wrap">

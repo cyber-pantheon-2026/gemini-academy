@@ -39,10 +39,15 @@ class AcademyAudioEngine {
     try {
       const res = await fetch('./assets/audio/tracks.json', { cache: 'no-cache' });
       if (!res.ok) return this.tracks;
-      const parsed = (await res.json()) as { tracks?: BgmTrackDef[] } | BgmTrackDef[];
+      const parsed = (await res.json()) as { tracks?: Array<BgmTrackDef & { url?: string; file?: string }> } | Array<BgmTrackDef & { url?: string; file?: string }>;
       const list = Array.isArray(parsed) ? parsed : parsed.tracks;
       if (Array.isArray(list) && list.length > 0) {
-        this.tracks = list;
+        this.tracks = list.map((tr) => ({
+          id: tr.id,
+          src: tr.src || tr.url || (tr.file ? `./assets/audio/${tr.file}` : ''),
+          title: tr.title,
+          mood: tr.mood,
+        }));
         this.emit();
       }
     } catch {
