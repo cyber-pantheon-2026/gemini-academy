@@ -1,5 +1,6 @@
 import {
   CAT_VARIANT_MAP,
+  DAILY_QUEST_POOL,
   FACULTY_MAP,
   HEADMASTER_RANKS,
   RELIC_MAP,
@@ -12,39 +13,45 @@ import type {
   AcademySave,
   BuyMode,
   CatVariantId,
+  DailyQuestDef,
+  DailyQuestKind,
+  DailyQuestState,
   DaylightPhase,
+  EndlessAchievementDef,
   FacultyId,
   Locale,
   OfflineEarningsReport,
-  QuestDef,
   RoomId,
   RoomProgress,
   SnackRecipeId,
   TimeOfDayMode,
+  TrackableMetric,
 } from '../types';
 
 export const MAX_OFFLINE_SECONDS = 24 * 60 * 60;
 export const MIN_OFFLINE_POPUP_SECONDS = 60;
 
-export const GROWTH_OUTPUT = 1.20;
-export const GROWTH_SPEED = 1.24;
-export const GROWTH_EXAM = 1.28;
-export const GROWTH_SEAT = 1.68;
+// Hardcore balanced exponential cost curves (prevents 2-minute runaway inflation!)
+export const GROWTH_OUTPUT = 1.35;
+export const GROWTH_SPEED = 1.38;
+export const GROWTH_EXAM = 1.40;
 
+/**
+ * Modest, non-explosive milestone multipliers (Lv.10 = 1.5x, Lv.25 = 2.0x, Lv.50 = 2.5x, Lv.100 = 3.0x).
+ */
 export function getMilestoneMultiplier(level: number): number {
-  let mult = 1;
-  if (level >= 10) mult *= 2;
-  if (level >= 25) mult *= 3;
-  if (level >= 50) mult *= 5;
-  if (level >= 100) mult *= 10;
-  return mult;
+  if (level >= 100) return 3.0;
+  if (level >= 50) return 2.5;
+  if (level >= 25) return 2.0;
+  if (level >= 10) return 1.5;
+  return 1.0;
 }
 
 export function getNextMilestone(level: number): { target: number; mult: number } | null {
-  if (level < 10) return { target: 10, mult: 2 };
-  if (level < 25) return { target: 25, mult: 3 };
-  if (level < 50) return { target: 50, mult: 5 };
-  if (level < 100) return { target: 100, mult: 10 };
+  if (level < 10) return { target: 10, mult: 1.5 };
+  if (level < 25) return { target: 25, mult: 2.0 };
+  if (level < 50) return { target: 50, mult: 2.5 };
+  if (level < 100) return { target: 100, mult: 3.0 };
   return null;
 }
 
@@ -83,6 +90,77 @@ export function computeBulkUpgrade(
   return { count: n, totalCost: Math.round(total) };
 }
 
+export function getLocalDateKey(nowMs = Date.now()): string {
+  const d = new Date(nowMs);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function createFreshDailyState(nowMs = Date.now()): DailyQuestState {
+  return {
+    dateKey: getLocalDateKey(nowMs),
+    classes: 0,
+    pets: 0,
+    upgrades: 0,
+    snacks: 0,
+    exams: 0,
+    orbs: 0,
+    claimedIds: [],
+  };
+}
+
+export function ensureDailyState(save: AcademySave, nowMs = Date.now()): DailyQuestState {
+  const today = getLocalDateKey(nowMs);
+  if (save.dailyState && save.dailyState.dateKey === today) {
+    return save.dailyState;
+  }
+  return createFreshDailyState(nowMs);
+}
+
+/** Deterministically draws 4 distinct daily quests for any YYYY-MM-DD local date. */
+export function getDailyQuestsForDate(dateKey: string): DailyQuestDef[] {
+  let seed = 2166136261;
+  for (let i = 0; i < dateKey.length; i++) {
+    seed ^= dateKey.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  const pool = [...DAILY_QUEST_POOL];
+  for (let i = pool.length - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  return pool.slice(0, 4);
+}
+
+export function getDailyQuestProgress(daily: DailyQuestState, kind: DailyQuestKind): number {
+  return daily[kind] || 0;
+}
+
+export function getSecondsUntilMidnight(nowMs = Date.now()): number {
+  const d = new Date(nowMs);
+  const tomorrow = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 0);
+  return Math.max(0, Math.floor((tomorrow.getTime() - nowMs) / 1000));
+}
+
+/** Endless tiered achievement target: uses initialTiers first, then doubles (2x) infinitely! */
+export function getEndlessTierTarget(def: EndlessAchievementDef, tier: number): number {
+  if (tier < def.initialTiers.length) {
+    return def.initialTiers[tier];
+  }
+  const lastBase = def.initialTiers[def.initialTiers.length - 1];
+  const extraSteps = tier - (def.initialTiers.length - 1);
+  return Math.round(lastBase * Math.pow(2, extraSteps));
+}
+
+export function getEndlessTierGems(def: EndlessAchievementDef, tier: number): number {
+  return def.baseGems + tier * def.gemsStep;
+}
+
 export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'): AcademySave {
   const rooms = {} as Record<RoomId, RoomProgress>;
   for (const r of ROOMS) {
@@ -97,18 +175,24 @@ export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'):
   }
 
   return {
-    version: 3,
+    version: 4,
     locale,
     createdAt: nowMs,
     updatedAt: nowMs,
     lastSavedAt: nowMs,
-    gold: 280,
-    gems: 16,
+    gold: 120,
+    gems: 12,
     reputation: 0,
-    totalGoldEarned: 280,
+    totalGoldEarned: 120,
     totalGraduates: 0,
     totalExamsPassed: 0,
     totalExamsFailed: 0,
+    totalPetsGiven: 0,
+    totalOrbsCollected: 0,
+    totalClassesCompleted: 0,
+    totalUpgradesBought: 0,
+    totalSnacksServed: 0,
+    maxOfflineSecondsClaimed: 0,
     headmasterRank: 1,
     buyMode: '1x',
     timeMode: 'auto',
@@ -145,6 +229,10 @@ export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'):
     unlockedVariants: ['starlight', 'carbon', 'hydrogen', 'neon'],
     variantGraduates: {},
     claimedQuests: [],
+    claimedAchievements: [],
+    dailyState: createFreshDailyState(nowMs),
+    endlessAchievementTiers: {},
+    introStorySeen: false,
   };
 }
 
@@ -223,7 +311,7 @@ export function getRoomStats(
   nowMs = Date.now()
 ): ComputedRoomStats {
   const def = ROOM_MAP[id];
-  const prog = save.rooms[id];
+  const prog = save.rooms[id] ?? { unlocked: false, outputLevel: 1, seatLevel: 1, speedLevel: 1, examLevel: 1 };
   const outLvl = Math.max(1, prog.outputLevel || 1);
   const seatLvl = Math.max(1, prog.seatLevel || 1);
   const spdLvl = Math.max(1, prog.speedLevel || 1);
@@ -247,23 +335,28 @@ export function getRoomStats(
   }
 
   const seats = Math.min(def.maxSeats, def.baseSeats + (seatLvl - 1));
-  const speedFactor = (1 + (spdLvl - 1) * 0.14) * facSpeedMult * relics.speedMult * overclockMult;
-  const durationSec = Math.max(0.9, def.baseDurationSec / speedFactor);
+  const speedFactor = (1 + (spdLvl - 1) * 0.12) * facSpeedMult * relics.speedMult * overclockMult;
+  const durationSec = Math.max(1.8, def.baseDurationSec / speedFactor);
 
+  // Gentle linear-per-level output scaling (+22% per level) * modest milestone (1.0x..3.0x)
   const milestoneMult = getMilestoneMultiplier(outLvl);
-  const outputGold = Math.round(
-    def.baseOutputGold *
-      Math.pow(1.18, outLvl - 1) *
-      milestoneMult *
-      facOutputMult *
-      relics.tuitionMult *
-      overclockMult *
-      getHeadmasterOutputMultiplier(save) *
-      getAverageVariantOutputMultiplier(save)
+  const linearLevelMult = 1 + (outLvl - 1) * 0.22;
+  const outputGold = Math.max(
+    1,
+    Math.round(
+      def.baseOutputGold *
+        linearLevelMult *
+        milestoneMult *
+        facOutputMult *
+        relics.tuitionMult *
+        overclockMult *
+        getHeadmasterOutputMultiplier(save) *
+        getAverageVariantOutputMultiplier(save)
+    )
   );
 
   const examPassContribution =
-    def.baseExamBonus + (examLvl - 1) * 0.025 + facExamBonus;
+    def.baseExamBonus + (examLvl - 1) * 0.02 + facExamBonus;
 
   return {
     seats,
@@ -289,8 +382,8 @@ export function getExamPassRate(
   pass += examStats.examPassContribution;
 
   for (const r of ROOMS) {
-    if (r.kind === 'training' && save.rooms[r.id].unlocked) {
-      pass += getRoomStats(save, r.id, nowMs).examPassContribution * 0.45;
+    if (r.kind === 'training' && save.rooms[r.id]?.unlocked) {
+      pass += getRoomStats(save, r.id, nowMs).examPassContribution * 0.35;
     }
   }
 
@@ -308,21 +401,21 @@ export function getRecipeRevenuePerSec(
   nowMs = Date.now()
 ): number {
   const lvl = save.recipes[id] || 0;
-  if (lvl <= 0 || !save.rooms.lounge.unlocked) return 0;
+  if (lvl <= 0 || !save.rooms.lounge?.unlocked) return 0;
   const def = SNACK_RECIPE_MAP[id];
   const relics = getRelicBonuses(save);
   const overclockMult = isOverclockActive(save, nowMs) ? 2 : 1;
-  const loungeMult = 1 + Math.max(0, save.rooms.lounge.outputLevel - 1) * 0.18;
+  const loungeMult = 1 + Math.max(0, (save.rooms.lounge.outputLevel || 1) - 1) * 0.14;
   const assignedLounge = getAssignedFacultyForRoom(save, 'lounge');
   const grokMult =
     assignedLounge === 'grok'
-      ? 1 + (save.faculty.grok || 1) * 0.3
+      ? 1 + (save.faculty.grok || 1) * 0.25
       : assignedLounge
-        ? 1 + (save.faculty[assignedLounge] || 1) * 0.12
+        ? 1 + (save.faculty[assignedLounge] || 1) * 0.1
         : 1;
   return (
     def.baseRevenuePerSec *
-    Math.pow(1.25, lvl - 1) *
+    (1 + (lvl - 1) * 0.25) *
     loungeMult *
     grokMult *
     relics.tuitionMult *
@@ -334,14 +427,14 @@ export function getRecipeUpgradeCost(save: AcademySave, id: SnackRecipeId): numb
   const def = SNACK_RECIPE_MAP[id];
   const lvl = save.recipes[id] || 0;
   if (lvl <= 0) return def.unlockCostGold;
-  return Math.round(def.baseUpgradeCost * Math.pow(1.32, lvl - 1));
+  return Math.round(def.baseUpgradeCost * Math.pow(1.42, lvl - 1));
 }
 
 export function getFacultyUpgradeCost(save: AcademySave, id: FacultyId): number {
   const def = FACULTY_MAP[id];
   const lvl = save.faculty[id] || 0;
   if (lvl <= 0) return def.hireCostGems;
-  return Math.round(def.baseUpgradeCostGold * Math.pow(1.48, lvl - 1));
+  return Math.round(def.baseUpgradeCostGold * Math.pow(1.65, lvl - 1));
 }
 
 export interface EconomyRates {
@@ -356,13 +449,15 @@ export interface EconomyRates {
 
 export function getEconomyRates(save: AcademySave, nowMs = Date.now()): EconomyRates {
   const admStats = getRoomStats(save, 'admissions', nowMs);
-  const arrivalRate = admStats.seats / (admStats.durationSec * 2.0);
+  const arrivalRate = admStats.seats / (admStats.durationSec * 2.4);
   const relics = getRelicBonuses(save);
 
   let trainingRate = 0;
   let weightedTrainingGold = 0;
   for (const r of ROOMS) {
-    if (r.kind !== 'training' || !save.rooms[r.id].unlocked) continue;
+    if (r.kind !== 'training' || !save.unlockedWings.includes(r.wingId) || !save.rooms[r.id]?.unlocked) {
+      continue;
+    }
     const st = getRoomStats(save, r.id, nowMs);
     const rate = st.seats / st.durationSec;
     trainingRate += rate;
@@ -373,20 +468,27 @@ export function getEconomyRates(save: AcademySave, nowMs = Date.now()): EconomyR
   const avgTrainGold = trainingRate > 0 ? weightedTrainingGold / trainingRate : 0;
 
   const northUnlocked = save.unlockedWings.includes('north_sanctum');
+  const agiUnlocked = save.unlockedWings.includes('agi_spire') && save.rooms.ultra_gate?.unlocked;
   const avgExamPassRate = getExamPassRate(save, undefined, nowMs);
   const examStats = getRoomStats(save, 'exam', nowMs);
   const prodStats = getRoomStats(save, 'production', nowMs);
+  const ultraStats = getRoomStats(save, 'ultra_gate', nowMs);
 
   const graduatesPerSec = northUnlocked
     ? Math.max(
-        0.05,
+        0.025,
         Math.min(effectiveTrainRate, examStats.seats / examStats.durationSec) *
           avgExamPassRate *
-          0.55
+          0.5
       )
-    : Math.max(0.04, effectiveTrainRate * 0.45);
+    : Math.max(0.025, effectiveTrainRate * 0.4);
 
-  const prodBonus = northUnlocked ? (prodStats.outputGold + examStats.outputGold) * 1.4 : 42;
+  const prodBonus = agiUnlocked
+    ? ultraStats.outputGold + prodStats.outputGold
+    : northUnlocked
+      ? prodStats.outputGold + examStats.outputGold
+      : 16;
+
   const tuitionGoldPerSec = effectiveTrainRate * avgTrainGold + graduatesPerSec * prodBonus;
 
   let snackBarGoldPerSec = 0;
@@ -395,10 +497,10 @@ export function getEconomyRates(save: AcademySave, nowMs = Date.now()): EconomyR
   }
 
   const deepseekBonus =
-    (save.faculty.deepseek || 0) > 0 ? (save.faculty.deepseek || 0) * 0.05 : 0;
+    (save.faculty.deepseek || 0) > 0 ? (save.faculty.deepseek || 0) * 0.04 : 0;
   const gemChancePerGraduate = Math.min(
-    0.85,
-    0.22 + deepseekBonus + relics.gemChanceBonus
+    0.75,
+    0.16 + deepseekBonus + relics.gemChanceBonus
   );
 
   return {
@@ -434,11 +536,12 @@ export function computeOfflineEarnings(
   }
 
   const rates = getEconomyRates(save, nowMs);
-  const offlineFactor = 0.85;
+  const offlineFactor = 0.8;
   const graduatesEarned = Math.floor(rates.graduatesPerSec * effectiveSeconds * offlineFactor);
   const tuitionGold = Math.round(rates.tuitionGoldPerSec * effectiveSeconds * offlineFactor);
   const snackBarGold = Math.round(rates.snackBarGoldPerSec * effectiveSeconds * offlineFactor);
-  const gemsEarned = Math.floor(graduatesEarned * rates.gemChancePerGraduate);
+  // Gems are earned via Main Quests, Daily Quests & Endless Achievements (no direct graduation gem drops!)
+  const gemsEarned = 0;
 
   return {
     elapsedSeconds: rawElapsed,
@@ -470,18 +573,22 @@ export function applyOfflineEarnings(
     ...save,
     gold: save.gold + report.totalGold,
     gems: save.gems + report.gemsEarned,
-    reputation: save.reputation + report.graduatesEarned * 2,
+    reputation: save.reputation + report.graduatesEarned,
     totalGoldEarned: save.totalGoldEarned + report.totalGold,
     totalGraduates: save.totalGraduates + report.graduatesEarned,
     totalExamsPassed: save.totalExamsPassed + report.graduatesEarned,
+    maxOfflineSecondsClaimed: Math.max(
+      save.maxOfflineSecondsClaimed || 0,
+      report.effectiveSeconds
+    ),
     variantGraduates: nextVariantGrads,
     lastSavedAt: nowMs,
     updatedAt: nowMs,
   };
 }
 
-export function getQuestProgressValue(save: AcademySave, quest: QuestDef): number {
-  switch (quest.metric) {
+export function getMetricValue(save: AcademySave, metric: TrackableMetric): number {
+  switch (metric) {
     case 'graduates':
       return save.totalGraduates;
     case 'exams_passed':
@@ -490,10 +597,42 @@ export function getQuestProgressValue(save: AcademySave, quest: QuestDef): numbe
       return Math.floor(save.totalGoldEarned);
     case 'rooms_unlocked':
       return Object.values(save.rooms).filter((r) => r.unlocked).length;
+    case 'wings_unlocked':
+      return save.unlockedWings.length;
     case 'recipes_level':
       return Object.values(save.recipes).reduce((acc, lvl) => acc + lvl, 0);
     case 'variants_unlocked':
       return save.unlockedVariants.length;
+    case 'faculty_hired':
+      return Object.values(save.faculty).filter((lvl) => lvl > 0).length;
+    case 'relics_owned':
+      return save.ownedRelics.length;
+    case 'pets_given':
+      return save.totalPetsGiven || 0;
+    case 'orbs_collected':
+      return save.totalOrbsCollected || 0;
+    case 'offline_seconds':
+      return save.maxOfflineSecondsClaimed || 0;
+    case 'headmaster_rank':
+      return save.headmasterRank;
+    case 'max_room_seats':
+      return Math.max(
+        0,
+        ...ROOMS.map((r) => (save.rooms[r.id]?.unlocked ? getRoomStats(save, r.id).seats : 0))
+      );
+    case 'total_classes':
+      return save.totalClassesCompleted || 0;
+    case 'total_upgrades':
+      return save.totalUpgradesBought || 0;
+    case 'total_snacks':
+      return save.totalSnacksServed || 0;
+    case 'faculty_total_level':
+      return Object.values(save.faculty).reduce((acc, lvl) => acc + (lvl || 0), 0);
+    case 'rooms_total_level':
+      return Object.values(save.rooms).reduce(
+        (acc, r) => (r.unlocked ? acc + r.outputLevel + r.seatLevel + r.speedLevel + r.examLevel - 3 : acc),
+        0
+      );
   }
 }
 

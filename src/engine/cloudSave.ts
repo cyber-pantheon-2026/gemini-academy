@@ -1,8 +1,8 @@
 import { createInitialSave } from './simulation';
 import type { AcademySave } from '../types';
 
-export const SAVE_STORAGE_KEY = 'cp-gemini-academy-save-v2';
-const LEGACY_V1_KEY = 'cp-gemini-academy-save-v1';
+export const SAVE_STORAGE_KEY = 'cp-gemini-academy-save-v4';
+const LEGACY_KEYS = ['cp-gemini-academy-save-v2', 'cp-gemini-academy-save-v1'];
 
 export const DEFAULT_GOOGLE_CLIENT_ID =
   '963564688649-l5ts761tpkccsi848hvdqppch5mnv7qo.apps.googleusercontent.com';
@@ -52,7 +52,7 @@ export function normalizeAcademySave(rawObj: unknown): AcademySave | null {
   return {
     ...base,
     ...parsed,
-    version: 3,
+    version: 4,
     gold: Number.isFinite(parsed.gold) ? parsed.gold : base.gold,
     gems: typeof parsed.gems === 'number' ? parsed.gems : base.gems,
     reputation: typeof parsed.reputation === 'number' ? parsed.reputation : base.reputation,
@@ -61,6 +61,16 @@ export function normalizeAcademySave(rawObj: unknown): AcademySave | null {
     totalGraduates: typeof parsed.totalGraduates === 'number' ? parsed.totalGraduates : 0,
     totalExamsPassed: typeof parsed.totalExamsPassed === 'number' ? parsed.totalExamsPassed : 0,
     totalExamsFailed: typeof parsed.totalExamsFailed === 'number' ? parsed.totalExamsFailed : 0,
+    totalPetsGiven: typeof parsed.totalPetsGiven === 'number' ? parsed.totalPetsGiven : 0,
+    totalOrbsCollected: typeof parsed.totalOrbsCollected === 'number' ? parsed.totalOrbsCollected : 0,
+    totalClassesCompleted:
+      typeof parsed.totalClassesCompleted === 'number' ? parsed.totalClassesCompleted : 0,
+    totalUpgradesBought:
+      typeof parsed.totalUpgradesBought === 'number' ? parsed.totalUpgradesBought : 0,
+    totalSnacksServed:
+      typeof parsed.totalSnacksServed === 'number' ? parsed.totalSnacksServed : 0,
+    maxOfflineSecondsClaimed:
+      typeof parsed.maxOfflineSecondsClaimed === 'number' ? parsed.maxOfflineSecondsClaimed : 0,
     buyMode: parsed.buyMode ?? '1x',
     unlockedWings:
       Array.isArray(parsed.unlockedWings) && parsed.unlockedWings.length > 0
@@ -69,6 +79,16 @@ export function normalizeAcademySave(rawObj: unknown): AcademySave | null {
     ownedRelics: Array.isArray(parsed.ownedRelics) ? parsed.ownedRelics : [],
     overclockUntil: typeof parsed.overclockUntil === 'number' ? parsed.overclockUntil : 0,
     examCharmUntil: typeof parsed.examCharmUntil === 'number' ? parsed.examCharmUntil : 0,
+    claimedAchievements: Array.isArray(parsed.claimedAchievements) ? parsed.claimedAchievements : [],
+    dailyState:
+      parsed.dailyState && typeof parsed.dailyState.dateKey === 'string'
+        ? { ...base.dailyState, ...parsed.dailyState }
+        : base.dailyState,
+    endlessAchievementTiers:
+      parsed.endlessAchievementTiers && typeof parsed.endlessAchievementTiers === 'object'
+        ? { ...parsed.endlessAchievementTiers }
+        : {},
+    introStorySeen: typeof parsed.introStorySeen === 'boolean' ? parsed.introStorySeen : true,
     audio: {
       ...base.audio,
       ...(parsed.audio || {}),
@@ -103,7 +123,9 @@ export function normalizeAcademySave(rawObj: unknown): AcademySave | null {
 
 export function loadLocalSave(): AcademySave | null {
   try {
-    const raw = localStorage.getItem(SAVE_STORAGE_KEY) || localStorage.getItem(LEGACY_V1_KEY);
+    const raw =
+      localStorage.getItem(SAVE_STORAGE_KEY) ||
+      LEGACY_KEYS.map((k) => localStorage.getItem(k)).find(Boolean);
     if (!raw) return null;
     return normalizeAcademySave(JSON.parse(raw));
   } catch {

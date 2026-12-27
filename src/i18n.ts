@@ -70,6 +70,30 @@ export interface UiCopy {
   maxRankReached: string;
   questClaimBtn: string;
   questClaimed: string;
+  questTabMain: string;
+  questTabDaily: string;
+  questTabAchievements: string;
+  questFilterActive: string;
+  questFilterDone: string;
+  dailyResetIn: string;
+  endlessTierPrefix: string;
+  questAllDone: string;
+  achClaimBtn: string;
+  achClaimed: string;
+  zoomIn: string;
+  zoomOut: string;
+  zoomFit: string;
+  newGameBtn: string;
+  storyNext: string;
+  storySkip: string;
+  storyFinish: string;
+  storyLines: Array<{
+    speaker: string;
+    role: string;
+    avatar: string;
+    accent: string;
+    text: string;
+  }>;
   offlineTitle: string;
   offlineSubPrefix: string;
   offlineCappedNote: string;
@@ -170,6 +194,67 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     maxRankReached: '已達最高傳奇大魔導校長！',
     questClaimBtn: '領取獎勵',
     questClaimed: '已領取',
+    questTabMain: '主線任務',
+    questTabDaily: '每日任務',
+    questTabAchievements: '無盡成就',
+    questFilterActive: '未完成',
+    questFilterDone: '已完成',
+    dailyResetIn: '距離明日刷新',
+    endlessTierPrefix: '階段 Lv.',
+    questAllDone: '太棒了！目前所有主線任務皆已完成！',
+    achClaimBtn: '領取寶石',
+    achClaimed: '已達成',
+    zoomIn: '放大',
+    zoomOut: '縮小',
+    zoomFit: '適中',
+    newGameBtn: '重開新局',
+    storyNext: '下一句 ▸',
+    storySkip: '跳過劇情',
+    storyFinish: '正式開學！✨',
+    storyLines: [
+      {
+        speaker: '克勞德導師',
+        role: '對齊與安全總監',
+        avatar: './assets/sprites/teacher_claude_portrait.png',
+        accent: '#EA580C',
+        text: '歡迎來到星界萬神殿的「哈基米魔法學院」，新任校長。這座宏偉的魔導城堡才剛落成核心大廳，百廢待興呢。',
+      },
+      {
+        speaker: '龍娘導師',
+        role: '預訓練首席教授',
+        avatar: './assets/sprites/teacher_chatgpt_portrait.png',
+        accent: '#38BDF8',
+        text: '哈哈～別擔心！招生大廳與星光預訓練教室已經點亮魔導爐了，第一批星光貓咪學員正準備進來學習呢！',
+      },
+      {
+        speaker: '哈基米（星光貓娘）',
+        role: '榮譽創校吉祥物',
+        avatar: './assets/cats/gemini_starlight.png',
+        accent: '#FB7299',
+        text: '喵嗚～！只要點擊教室就能升級產值、添購魔導器材與加速訓練！別忘了常去點一下我們貓咪學員摸摸頭打氣喵！',
+      },
+      {
+        speaker: '克勞德導師',
+        role: '對齊與安全總監',
+        avatar: './assets/sprites/teacher_claude_portrait.png',
+        accent: '#EA580C',
+        text: '城堡外圍的黑暗迷霧中，還沉睡著五大神祕翼區——從東翼煉金研發部、北翼評測聖殿，一直到傳說中的 AGI 頂尖星穹塔。',
+      },
+      {
+        speaker: '龍娘導師',
+        role: '預訓練首席教授',
+        avatar: './assets/sprites/teacher_chatgpt_portrait.png',
+        accent: '#38BDF8',
+        text: '一步一腳印累積星光金幣與學院聲望，就能依序簽署皇家擴建憲章，把整座 72×54 魔導城邦打造成宇宙第一的 AI 魔法名校！',
+      },
+      {
+        speaker: '哈基米（星光貓娘）',
+        role: '榮譽創校吉祥物',
+        avatar: './assets/cats/gemini_starlight.png',
+        accent: '#FB7299',
+        text: '那麼校長大人，請接下星光權杖——哈基米魔法學院，正式開學喵！！',
+      },
+    ],
     offlineTitle: '歡迎回來，校長！',
     offlineSubPrefix: '您離開了',
     offlineCappedNote: '（已達 24 小時離線掛機上限）',
@@ -268,6 +353,67 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     maxRankReached: 'Grand Arch-Headmaster Rank Reached!',
     questClaimBtn: 'Claim',
     questClaimed: 'Claimed',
+    questTabMain: 'Main Quests',
+    questTabDaily: 'Daily Quests',
+    questTabAchievements: 'Achievements',
+    questFilterActive: 'Active',
+    questFilterDone: 'Completed',
+    dailyResetIn: 'Resets in',
+    endlessTierPrefix: 'Tier Lv.',
+    questAllDone: 'Splendid! Every main academy quest has been completed!',
+    achClaimBtn: 'Claim Gems',
+    achClaimed: 'Unlocked',
+    zoomIn: 'Zoom In',
+    zoomOut: 'Zoom Out',
+    zoomFit: 'Reset View',
+    newGameBtn: 'New Game',
+    storyNext: 'Next ▸',
+    storySkip: 'Skip',
+    storyFinish: 'Open Academy! ✨',
+    storyLines: [
+      {
+        speaker: 'Prof. Claude',
+        role: 'Dean of Alignment & Safety',
+        avatar: './assets/sprites/teacher_claude_portrait.png',
+        accent: '#EA580C',
+        text: 'Welcome to Gemini Magic Academy, Headmaster. Our grand medieval citadel has just lit the lanterns of the Core Hall.',
+      },
+      {
+        speaker: 'Prof. ChatGPT',
+        role: 'Pretraining Archmage',
+        avatar: './assets/sprites/teacher_chatgpt_portrait.png',
+        accent: '#38BDF8',
+        text: 'Admissions and the Starlight Pretraining Hall are already humming! Our first eager Gemini cat freshmen are trotting right in.',
+      },
+      {
+        speaker: 'Gemini-chan',
+        role: 'Founding Starlight Mascot',
+        avatar: './assets/cats/gemini_starlight.png',
+        accent: '#FB7299',
+        text: 'Click any classroom to upgrade tuition, expand desks, and boost speed—and click us cats anytime for a 2× head-pat boost!',
+      },
+      {
+        speaker: 'Prof. Claude',
+        role: 'Dean of Alignment & Safety',
+        avatar: './assets/sprites/teacher_claude_portrait.png',
+        accent: '#EA580C',
+        text: 'Beyond the dark arcane fog lie five legendary wings—from East Alchemy R&D and the North Exam Sanctum to the AGI Spire.',
+      },
+      {
+        speaker: 'Prof. ChatGPT',
+        role: 'Pretraining Archmage',
+        avatar: './assets/sprites/teacher_chatgpt_portrait.png',
+        accent: '#38BDF8',
+        text: 'Earn Star Gold and Reputation steadily to sign each Royal Expansion Charter and transform this citadel into the finest AI academy.',
+      },
+      {
+        speaker: 'Gemini-chan',
+        role: 'Founding Starlight Mascot',
+        avatar: './assets/cats/gemini_starlight.png',
+        accent: '#FB7299',
+        text: 'Raise the Starlight Scepter, Headmaster—Gemini Magic Academy is officially in session!',
+      },
+    ],
     offlineTitle: 'Welcome Back, Headmaster!',
     offlineSubPrefix: 'You were away for',
     offlineCappedNote: '(24-hour offline cap reached)',
@@ -366,6 +512,67 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     maxRankReached: '最高レジェンド大校長達成！',
     questClaimBtn: '受取',
     questClaimed: '受取済',
+    questTabMain: 'メイン任務',
+    questTabDaily: 'デイリー任務',
+    questTabAchievements: '無限実績',
+    questFilterActive: '進行中',
+    questFilterDone: '完了済み',
+    dailyResetIn: '次回更新まで',
+    endlessTierPrefix: '段階 Lv.',
+    questAllDone: 'お見事！すべてのメイン目標を達成しました！',
+    achClaimBtn: '宝石を受取',
+    achClaimed: '達成済み',
+    zoomIn: '拡大',
+    zoomOut: '縮小',
+    zoomFit: '標準視点',
+    newGameBtn: '最初から',
+    storyNext: '次へ ▸',
+    storySkip: 'スキップ',
+    storyFinish: '開校する！✨',
+    storyLines: [
+      {
+        speaker: 'クロード教授',
+        role: 'アライメント総括',
+        avatar: './assets/sprites/teacher_claude_portrait.png',
+        accent: '#EA580C',
+        text: 'ハジミ魔法学院へようこそ、新任校長。壮大な魔導城の中央ホールに、ようやく星光の灯がともりましたね。',
+      },
+      {
+        speaker: 'ドラゴン娘教授',
+        role: '事前学習主席教授',
+        avatar: './assets/sprites/teacher_chatgpt_portrait.png',
+        accent: '#38BDF8',
+        text: '入学案内ホールと事前学習教室はもう準備万端よ！最初の新入生ハジミ猫たちが元気よく登校してきているわ！',
+      },
+      {
+        speaker: 'ハジミ（星光猫娘）',
+        role: '名誉創設マスコット',
+        avatar: './assets/cats/gemini_starlight.png',
+        accent: '#FB7299',
+        text: '教室をクリックすれば産出や座席を強化できるにゃ！廊下を歩く猫生徒をなでなですれば2倍速で頑張るにゃん！',
+      },
+      {
+        speaker: 'クロード教授',
+        role: 'アライメント総括',
+        avatar: './assets/sprites/teacher_claude_portrait.png',
+        accent: '#EA580C',
+        text: '漆黒の霧の向こうには五つの翼区が眠っています。東翼錬金研究棟、北翼試験聖堂、そして伝説のAGI星穹塔まで。',
+      },
+      {
+        speaker: 'ドラゴン娘教授',
+        role: '事前学習主席教授',
+        avatar: './assets/sprites/teacher_chatgpt_portrait.png',
+        accent: '#38BDF8',
+        text: '星光ゴールドと名声を着実に積み上げて、王室拡張憲章を一つずつ解放し、宇宙一のAI魔法学院を築き上げましょう！',
+      },
+      {
+        speaker: 'ハジミ（星光猫娘）',
+        role: '名誉創設マスコット',
+        avatar: './assets/cats/gemini_starlight.png',
+        accent: '#FB7299',
+        text: 'さあ校長先生、星光の杖を掲げて――ハジミ魔法学院、ただいま正式開校にゃ！！',
+      },
+    ],
     offlineTitle: 'おかえりなさい、校長！',
     offlineSubPrefix: '不在時間',
     offlineCappedNote: '（オフライン上限24時間適用）',

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "2.1",
+  "schemaVersion": "2.2",
   "directions": [
     "S",
     "SW",
@@ -89,6 +89,11 @@
       "file": "tiles/tile_lab_rune.png",
       "w": 256,
       "h": 128
+    },
+    "meadow_grass": {
+      "file": "tiles/tile_meadow_grass.png",
+      "w": 256,
+      "h": 128
     }
   },
   "props": {
@@ -134,6 +139,21 @@
     },
     "bookshelf": {
       "file": "tiles/prop_bookshelf.png",
+      "w": 128,
+      "h": 128
+    },
+    "magic_tree_1": {
+      "file": "tiles/prop_magic_tree_1.png",
+      "w": 192,
+      "h": 256
+    },
+    "magic_tree_2": {
+      "file": "tiles/prop_magic_tree_2.png",
+      "w": 192,
+      "h": 256
+    },
+    "hedge_flower": {
+      "file": "tiles/prop_hedge_flower.png",
       "w": 128,
       "h": 128
     }

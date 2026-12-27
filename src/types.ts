@@ -16,17 +16,30 @@ export type CatVariantId =
   | 'sakura'
   | 'nebula';
 
-export type WingId = 'core' | 'east_rd' | 'north_sanctum';
+export type WingId =
+  | 'core'
+  | 'east_rd'
+  | 'north_sanctum'
+  | 'west_library'
+  | 'south_plaza'
+  | 'agi_spire';
 
 export type RoomId =
   | 'admissions'
   | 'pretraining'
+  | 'lounge'
   | 'physics'
   | 'robotics'
   | 'rlhf'
   | 'exam'
-  | 'lounge'
-  | 'production';
+  | 'production'
+  | 'multimodal'
+  | 'context_lib'
+  | 'tool_forge'
+  | 'festival_plaza'
+  | 'potion_bazaar'
+  | 'reasoning_tower'
+  | 'ultra_gate';
 
 export type FacultyId = 'claude' | 'chatgpt' | 'grok' | 'deepseek';
 
@@ -89,7 +102,7 @@ export interface BoostDef {
   icon: string;
   accent: string;
   costGems: number;
-  durationSec: number; // 0 = instant
+  durationSec: number;
   name: LocalizedText;
   description: LocalizedText;
 }
@@ -118,6 +131,7 @@ export interface RoomDef {
   rect: { x1: number; y1: number; x2: number; y2: number };
   door: GridPoint;
   lectern: GridPoint;
+  /** Wide-spaced seat/workstation slots (>= 2.5 tiles apart to guarantee zero clipping!) */
   seatSlots: GridPoint[];
   accent: string;
   floorA: string;
@@ -125,11 +139,22 @@ export interface RoomDef {
   wallTop: string;
   wallSide: string;
   icon: string;
-  propKind: 'desk' | 'astrolabe' | 'golem' | 'cauldron' | 'exam_desk' | 'bed_snack' | 'portal' | 'reception';
+  propKind:
+    | 'desk'
+    | 'astrolabe'
+    | 'golem'
+    | 'cauldron'
+    | 'exam_desk'
+    | 'bed_snack'
+    | 'portal'
+    | 'reception'
+    | 'bookshelf';
   unlockCostGold: number;
   unlockRank: number;
   baseOutputCost: number;
   baseSeatCost: number;
+  /** Per-room seat cost multiplier (2.8x .. 4.6x per tier!) */
+  seatGrowth: number;
   baseSpeedCost: number;
   baseExamCost: number;
   baseSeats: number;
@@ -179,13 +204,78 @@ export interface HeadmasterRankDef {
   unlockSummary: LocalizedText;
 }
 
-export interface QuestDef {
+export type TrackableMetric =
+  | 'graduates'
+  | 'exams_passed'
+  | 'gold_earned'
+  | 'rooms_unlocked'
+  | 'wings_unlocked'
+  | 'recipes_level'
+  | 'variants_unlocked'
+  | 'faculty_hired'
+  | 'relics_owned'
+  | 'pets_given'
+  | 'orbs_collected'
+  | 'offline_seconds'
+  | 'headmaster_rank'
+  | 'max_room_seats'
+  | 'total_classes'
+  | 'total_upgrades'
+  | 'total_snacks'
+  | 'faculty_total_level'
+  | 'rooms_total_level';
+
+export type DailyQuestKind = 'classes' | 'pets' | 'upgrades' | 'snacks' | 'exams' | 'orbs';
+
+export interface DailyQuestDef {
   id: string;
-  metric: 'graduates' | 'exams_passed' | 'gold_earned' | 'rooms_unlocked' | 'recipes_level' | 'variants_unlocked';
+  kind: DailyQuestKind;
+  icon: string;
   target: number;
   rewardGold: number;
   rewardGems: number;
   title: LocalizedText;
+}
+
+export interface DailyQuestState {
+  dateKey: string; // YYYY-MM-DD local date
+  classes: number;
+  pets: number;
+  upgrades: number;
+  snacks: number;
+  exams: number;
+  orbs: number;
+  claimedIds: string[];
+}
+
+export interface EndlessAchievementDef {
+  id: string;
+  icon: string;
+  metric: TrackableMetric;
+  initialTiers: number[]; // e.g. [50, 150, 500, 1000] then 2x forever!
+  baseGems: number;
+  gemsStep: number;
+  title: LocalizedText;
+  description: LocalizedText;
+}
+
+export interface QuestDef {
+  id: string;
+  metric: TrackableMetric;
+  target: number;
+  rewardGold: number;
+  rewardGems: number;
+  title: LocalizedText;
+}
+
+export interface AchievementDef {
+  id: string;
+  icon: string;
+  metric: TrackableMetric;
+  target: number;
+  rewardGems: number;
+  title: LocalizedText;
+  description: LocalizedText;
 }
 
 export interface RoomProgress {
@@ -224,14 +314,20 @@ export interface AcademySave {
   totalGraduates: number;
   totalExamsPassed: number;
   totalExamsFailed: number;
+  totalPetsGiven: number;
+  totalOrbsCollected: number;
+  totalClassesCompleted: number;
+  totalUpgradesBought: number;
+  totalSnacksServed: number;
+  maxOfflineSecondsClaimed: number;
   headmasterRank: number;
   buyMode: BuyMode;
   timeMode: TimeOfDayMode;
   audio: AudioSettings;
   unlockedWings: WingId[];
   ownedRelics: RelicId[];
-  overclockUntil: number; // ms timestamp
-  examCharmUntil: number; // ms timestamp
+  overclockUntil: number;
+  examCharmUntil: number;
   rooms: Record<RoomId, RoomProgress>;
   faculty: Record<FacultyId, number>;
   facultyAssignments: Partial<Record<FacultyId, RoomId | null>>;
@@ -239,6 +335,10 @@ export interface AcademySave {
   unlockedVariants: CatVariantId[];
   variantGraduates: Partial<Record<CatVariantId, number>>;
   claimedQuests: string[];
+  claimedAchievements: string[];
+  dailyState: DailyQuestState;
+  endlessAchievementTiers: Record<string, number>;
+  introStorySeen: boolean;
 }
 
 export interface OfflineEarningsReport {
@@ -265,11 +365,13 @@ export interface StudentAgent {
   seatIndex: number;
   stage: 'walking' | 'queuing' | 'training' | 'examining' | 'resting' | 'deploying' | 'leaving';
   completedCourses: number;
-  stamina: number; // 0..100
-  iq: number; // 80..200
-  petBoostSec: number; // >0 = boosted by petting!
+  stamina: number;
+  iq: number;
+  petBoostSec: number;
   progress: number;
   durationSec: number;
+  waitSec?: number;
+  queueSlotIndex?: number;
   hasWizardHat: boolean;
   examResult?: 'pass' | 'fail' | null;
 }
@@ -307,7 +409,9 @@ export interface VfxParticle {
   color: string;
   age: number;
   maxAge: number;
-  kind: 'spark' | 'heart' | 'coin' | 'zzz' | 'pillar' | 'cloud';
+  rot?: number;
+  vRot?: number;
+  kind: 'spark' | 'star4' | 'smoke' | 'bolt' | 'confetti' | 'ring' | 'heart' | 'coin' | 'zzz' | 'pillar' | 'cloud';
 }
 
 export interface FloatingPopup {

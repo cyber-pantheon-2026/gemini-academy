@@ -2,40 +2,48 @@ import { GRID_H, GRID_W, ROOMS } from '../data/academyData';
 import type { Dir8, GridPoint } from '../types';
 
 /**
- * Walkable tile matrix for the 32x24 Grand Medieval Campus:
- *  - Outdoor Courtyard Garden walkways (gx = 2..7, gy = 11..22)
- *  - Main East-West Grand Corridor (gy = 16..17, gx = 2..29)
- *  - North Sanctum Corridor (gy = 8..10, gx = 12..24) + vertical connector (gx = 18..19, gy = 8..17)
- *  - All 8 Room interiors & doorway portals
+ * Walkable tile matrix for the 72x54 Grand Medieval Magic Academy City:
+ *  - Grand East-West Boulevard (gy = 25..27, gx = 2..69)
+ *  - North-South Grand Avenue (gx = 21..22 & 46..47, gy = 3..50)
+ *  - North Sanctum / AGI Corridor (gy = 15..17, gx = 21..69)
+ *  - South Plaza Corridor (gy = 35..37, gx = 21..52)
+ *  - All 15 Room interiors & doorway portals
  */
 function buildWalkableGrid(): boolean[][] {
   const grid: boolean[][] = Array.from({ length: GRID_H }, () =>
     Array.from({ length: GRID_W }, () => false)
   );
 
-  // Outdoor Courtyard Garden
-  for (let gy = 11; gy <= 22; gy++) {
-    for (let gx = 2; gx <= 7; gx++) {
-      grid[gy][gx] = true;
-    }
+  // Grand East-West Boulevard (gy = 25..27)
+  for (let gx = 2; gx <= 69; gx++) {
+    grid[25][gx] = true;
+    grid[26][gx] = true;
+    grid[27][gx] = true;
   }
 
-  // Main East-West Grand Corridor
-  for (let gx = 2; gx <= 29; gx++) {
+  // North Corridor (gy = 15..17)
+  for (let gx = 21; gx <= 69; gx++) {
+    grid[15][gx] = true;
     grid[16][gx] = true;
     grid[17][gx] = true;
   }
 
-  // North Sanctum Corridor + Vertical Stairway Connector
-  for (let gx = 9; gx <= 27; gx++) {
-    grid[8][gx] = true;
-    grid[9][gx] = true;
-  }
-  for (let gy = 8; gy <= 17; gy++) {
-    grid[gy][19] = true;
+  // South Plaza Corridor (gy = 35..37)
+  for (let gx = 21; gx <= 52; gx++) {
+    grid[35][gx] = true;
+    grid[36][gx] = true;
+    grid[37][gx] = true;
   }
 
-  // All 8 Rooms + Doors
+  // Vertical Avenues connecting all wings (gx = 21..22, gx = 46..47)
+  for (let gy = 3; gy <= 50; gy++) {
+    grid[gy][21] = true;
+    grid[gy][22] = true;
+    grid[gy][46] = true;
+    grid[gy][47] = true;
+  }
+
+  // All 15 Room interiors + doors
   for (const r of ROOMS) {
     for (let gy = r.rect.y1; gy <= r.rect.y2; gy++) {
       for (let gx = r.rect.x1; gx <= r.rect.x2; gx++) {
@@ -99,7 +107,9 @@ export function findGridPath(start: GridPoint, goal: GridPoint): GridPoint[] {
     [key(sx, sy), Math.hypot(gx - sx, gy - sy)],
   ]);
 
-  while (open.length > 0) {
+  let guard = 0;
+  while (open.length > 0 && guard < 2400) {
+    guard++;
     let bestIdx = 0;
     let bestF = fScore.get(open[0]) ?? Infinity;
     for (let i = 1; i < open.length; i++) {

@@ -6,6 +6,7 @@ import {
   Coins,
   Gem,
   GraduationCap,
+  Maximize2,
   Moon,
   Music,
   Pause,
@@ -22,14 +23,16 @@ import {
   Volume2,
   VolumeX,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   ACADEMY_QUESTS,
   ARCANE_BOOSTS,
   ARCANE_RELICS,
-  CAMPUS_WINGS,
   CAT_VARIANTS,
   CAT_VARIANT_MAP,
+  ENDLESS_ACHIEVEMENTS,
   FACULTY_LIST,
   FACULTY_MAP,
   HEADMASTER_RANKS,
@@ -41,24 +44,29 @@ import {
 import {
   GROWTH_EXAM,
   GROWTH_OUTPUT,
-  GROWTH_SEAT,
   GROWTH_SPEED,
   MIN_OFFLINE_POPUP_SECONDS,
   applyOfflineEarnings,
   computeBulkUpgrade,
   computeOfflineEarnings,
   createInitialSave,
+  ensureDailyState,
   formatDuration,
   formatNumber,
+  getDailyQuestProgress,
+  getDailyQuestsForDate,
   getEconomyRates,
+  getEndlessTierGems,
+  getEndlessTierTarget,
   getExamPassRate,
   getFacultyUpgradeCost,
+  getMetricValue,
   getNextHeadmasterRank,
   getNextMilestone,
-  getQuestProgressValue,
   getRecipeRevenuePerSec,
   getRecipeUpgradeCost,
   getRoomStats,
+  getSecondsUntilMidnight,
   isExamCharmActive,
   isOverclockActive,
   resolveDaylightPhase,
@@ -76,7 +84,7 @@ import {
 import { academyAudio } from './engine/audio';
 import { spriteAnimator } from './engine/spriteAnimator';
 import { UI_COPY, pickText } from './i18n';
-import { CampusCanvas } from './components/CampusCanvas';
+import { CampusCanvas, type CameraZoomCommand } from './components/CampusCanvas';
 import type {
   AcademySave,
   BgmPlayMode,
@@ -95,6 +103,7 @@ import type {
 } from './types';
 
 type DrawerTab = 'campus' | 'shop' | 'snackbar' | 'faculty' | 'catdex' | 'quests' | null;
+type QuestSubTab = 'main' | 'daily' | 'achievements';
 
 const TIME_MODES: TimeOfDayMode[] = ['auto', 'dawn', 'day', 'dusk', 'night'];
 const BUY_MODES: BuyMode[] = ['1x', '10x', 'MAX'];
@@ -114,12 +123,17 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<DrawerTab>(null);
+  const [questSubTab, setQuestSubTab] = useState<QuestSubTab>('main');
+  const [mainQuestFilter, setMainQuestFilter] = useState<'active' | 'done'>('active');
   const [selectedRoom, setSelectedRoom] = useState<RoomId | null>(null);
   const [selectedWing, setSelectedWing] = useState<WingId | null>(null);
   const [inspectedChar, setInspectedChar] = useState<InspectedCharacter | null>(null);
   const [petPulse, setPetPulse] = useState<{ studentId: number; seq: number } | null>(null);
   const [surgeSeq, setSurgeSeq] = useState(0);
-  const [congestedIds, setCongestedIds] = useState<RoomId[]>([]);
+  const [resetSeq, setResetSeq] = useState(0);
+  const [zoomCmd, setZoomCmd] = useState<CameraZoomCommand | null>(null);
+  const [storyIdx, setStoryIdx] = useState(0);
+  const [storyChars, setStoryChars] = useState(0);
   const [nowDate, setNowDate] = useState(() => new Date());
   const [toast, setToast] = useState<string | null>(null);
 
@@ -169,6 +183,24 @@ export default function App() {
     academyAudio.applySettings(save.audio);
   }, [save.audio]);
 
+  // Typewriter reveal for Opening Story Dialogue
+  const activeStoryLine = copy.storyLines[storyIdx] ?? copy.storyLines[0];
+  useEffect(() => {
+    if (save.introStorySeen) return undefined;
+    setStoryChars(0);
+    const fullLen = activeStoryLine.text.length;
+    const id = window.setInterval(() => {
+      setStoryChars((c) => {
+        if (c >= fullLen) {
+          window.clearInterval(id);
+          return fullLen;
+        }
+        return c + 2;
+      });
+    }, 24);
+    return () => window.clearInterval(id);
+  }, [save.introStorySeen, storyIdx, activeStoryLine.text]);
+
   // Real-time local clock tick
   useEffect(() => {
     const id = window.setInterval(() => setNowDate(new Date()), 10_000);
@@ -209,38 +241,46 @@ export default function App() {
     };
   }, []);
 
-  // Canvas lifecycle callbacks
+  // Canvas lifecycle callbacks (classes & graduations award Gold only; Gems come from Quests & Endless Achievements!)
   const handleTrainingComplete = useCallback((gold: number) => {
-    setSave((prev) => ({
-      ...prev,
-      gold: prev.gold + gold,
-      totalGoldEarned: prev.totalGoldEarned + gold,
-      lastSavedAt: Date.now(),
-      updatedAt: Date.now(),
-    }));
+    setSave((prev) => {
+      const daily = ensureDailyState(prev);
+      return {
+        ...prev,
+        gold: prev.gold + gold,
+        totalGoldEarned: prev.totalGoldEarned + gold,
+        totalClassesCompleted: (prev.totalClassesCompleted || 0) + 1,
+        dailyState: { ...daily, classes: daily.classes + 1 },
+        lastSavedAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+    });
   }, []);
 
   const handleExamResult = useCallback((passed: boolean, gold: number) => {
     if (passed) academyAudio.playExamPass();
     else academyAudio.playExamFail();
-    setSave((prev) => ({
-      ...prev,
-      gold: prev.gold + gold,
-      totalGoldEarned: prev.totalGoldEarned + gold,
-      totalExamsPassed: prev.totalExamsPassed + (passed ? 1 : 0),
-      totalExamsFailed: prev.totalExamsFailed + (passed ? 0 : 1),
-      lastSavedAt: Date.now(),
-      updatedAt: Date.now(),
-    }));
+    setSave((prev) => {
+      const daily = ensureDailyState(prev);
+      return {
+        ...prev,
+        gold: prev.gold + gold,
+        totalGoldEarned: prev.totalGoldEarned + gold,
+        totalExamsPassed: prev.totalExamsPassed + (passed ? 1 : 0),
+        totalExamsFailed: prev.totalExamsFailed + (passed ? 0 : 1),
+        dailyState: passed ? { ...daily, exams: daily.exams + 1 } : daily,
+        lastSavedAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+    });
   }, []);
 
   const handleProductionDeploy = useCallback(
-    (variantId: CatVariantId, gold: number, earnedGem: boolean) => {
+    (variantId: CatVariantId, gold: number, _earnedGem: boolean) => {
       academyAudio.playGraduate();
       setSave((prev) => ({
         ...prev,
         gold: prev.gold + gold,
-        gems: prev.gems + (earnedGem ? 1 : 0),
         reputation: prev.reputation + 2,
         totalGoldEarned: prev.totalGoldEarned + gold,
         totalGraduates: prev.totalGraduates + 1,
@@ -256,25 +296,35 @@ export default function App() {
   );
 
   const handleSnackServed = useCallback((gold: number) => {
-    setSave((prev) => ({
-      ...prev,
-      gold: prev.gold + gold,
-      totalGoldEarned: prev.totalGoldEarned + gold,
-      lastSavedAt: Date.now(),
-      updatedAt: Date.now(),
-    }));
+    setSave((prev) => {
+      const daily = ensureDailyState(prev);
+      return {
+        ...prev,
+        gold: prev.gold + gold,
+        totalGoldEarned: prev.totalGoldEarned + gold,
+        totalSnacksServed: (prev.totalSnacksServed || 0) + 1,
+        dailyState: { ...daily, snacks: daily.snacks + 1 },
+        lastSavedAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+    });
   }, []);
 
   const handleCollectOrb = useCallback(
     (gold: number, gems: number, label: string) => {
       academyAudio.playCoin();
-      setSave((prev) => ({
-        ...prev,
-        gold: prev.gold + gold,
-        gems: prev.gems + gems,
-        totalGoldEarned: prev.totalGoldEarned + gold,
-        updatedAt: Date.now(),
-      }));
+      setSave((prev) => {
+        const daily = ensureDailyState(prev);
+        return {
+          ...prev,
+          gold: prev.gold + gold,
+          gems: prev.gems + gems,
+          totalGoldEarned: prev.totalGoldEarned + gold,
+          totalOrbsCollected: (prev.totalOrbsCollected || 0) + 1,
+          dailyState: { ...daily, orbs: daily.orbs + 1 },
+          updatedAt: Date.now(),
+        };
+      });
       showToast(label);
     },
     [showToast]
@@ -408,7 +458,7 @@ export default function App() {
       field === 'outputLevel'
         ? GROWTH_OUTPUT
         : field === 'seatLevel'
-          ? GROWTH_SEAT
+          ? def.seatGrowth
           : field === 'speedLevel'
             ? GROWTH_SPEED
             : GROWTH_EXAM;
@@ -417,18 +467,23 @@ export default function App() {
     const bulk = computeBulkUpgrade(baseCost, growth, prog[field], save.buyMode, save.gold, maxLvl);
     if (bulk.count <= 0 || save.gold < bulk.totalCost) return;
     academyAudio.playUpgrade();
-    setSave((prev) => ({
-      ...prev,
-      gold: prev.gold - bulk.totalCost,
-      rooms: {
-        ...prev.rooms,
-        [id]: {
-          ...prev.rooms[id],
-          [field]: prev.rooms[id][field] + bulk.count,
+    setSave((prev) => {
+      const daily = ensureDailyState(prev);
+      return {
+        ...prev,
+        gold: prev.gold - bulk.totalCost,
+        totalUpgradesBought: (prev.totalUpgradesBought || 0) + bulk.count,
+        dailyState: { ...daily, upgrades: daily.upgrades + bulk.count },
+        rooms: {
+          ...prev.rooms,
+          [id]: {
+            ...prev.rooms[id],
+            [field]: prev.rooms[id][field] + bulk.count,
+          },
         },
-      },
-      updatedAt: Date.now(),
-    }));
+        updatedAt: Date.now(),
+      };
+    });
   };
 
   // Recipes
@@ -436,12 +491,17 @@ export default function App() {
     const cost = getRecipeUpgradeCost(save, id);
     if (save.gold < cost) return;
     academyAudio.playCoin();
-    setSave((prev) => ({
-      ...prev,
-      gold: prev.gold - cost,
-      recipes: { ...prev.recipes, [id]: (prev.recipes[id] || 0) + 1 },
-      updatedAt: Date.now(),
-    }));
+    setSave((prev) => {
+      const daily = ensureDailyState(prev);
+      return {
+        ...prev,
+        gold: prev.gold - cost,
+        totalUpgradesBought: (prev.totalUpgradesBought || 0) + 1,
+        dailyState: { ...daily, upgrades: daily.upgrades + 1 },
+        recipes: { ...prev.recipes, [id]: (prev.recipes[id] || 0) + 1 },
+        updatedAt: Date.now(),
+      };
+    });
   };
 
   // Faculty Hire / Upgrade / Assign to Room
@@ -525,6 +585,51 @@ export default function App() {
     }));
   };
 
+  const handleClaimDailyQuest = (questId: string, rewardGold: number, rewardGems: number) => {
+    const daily = ensureDailyState(save);
+    if (daily.claimedIds.includes(questId)) return;
+    academyAudio.playUpgrade();
+    setSave((prev) => {
+      const d = ensureDailyState(prev);
+      return {
+        ...prev,
+        gold: prev.gold + rewardGold,
+        gems: prev.gems + rewardGems,
+        totalGoldEarned: prev.totalGoldEarned + rewardGold,
+        dailyState: { ...d, claimedIds: [...d.claimedIds, questId] },
+        updatedAt: Date.now(),
+      };
+    });
+  };
+
+  const handleClaimEndlessAchievement = (achId: string, rewardGems: number) => {
+    academyAudio.playUpgrade();
+    setSave((prev) => ({
+      ...prev,
+      gems: prev.gems + rewardGems,
+      endlessAchievementTiers: {
+        ...(prev.endlessAchievementTiers || {}),
+        [achId]: ((prev.endlessAchievementTiers || {})[achId] || 0) + 1,
+      },
+      updatedAt: Date.now(),
+    }));
+  };
+
+  const handleResetAcademy = () => {
+    academyAudio.playClick();
+    const fresh = createInitialSave(Date.now(), locale);
+    setSave(fresh);
+    persistLocalSave(fresh);
+    setResetSeq((s) => s + 1);
+    setStoryIdx(0);
+    setStoryChars(0);
+    setSelectedRoom(null);
+    setSelectedWing(null);
+    setInspectedChar(null);
+    setActiveTab(null);
+    setCloudOpen(false);
+  };
+
   // Cloud Sync handlers
   const handleGoogleSignIn = async () => {
     setCloudBusy(true);
@@ -598,9 +703,26 @@ export default function App() {
   const isPlayingBgm = academyAudio.getIsPlaying();
   const currentTrack = tracks[save.audio.currentTrackIndex % tracks.length] ?? tracks[0];
 
-  const claimableQuestCount = ACADEMY_QUESTS.filter(
-    (q) => !save.claimedQuests.includes(q.id) && getQuestProgressValue(save, q) >= q.target
+  const currentDailyState = useMemo(() => ensureDailyState(save, nowDate.getTime()), [save, nowDate]);
+  const todaysDailyQuests = useMemo(
+    () => getDailyQuestsForDate(currentDailyState.dateKey),
+    [currentDailyState.dateKey]
+  );
+  const secondsUntilDailyReset = getSecondsUntilMidnight(nowDate.getTime());
+
+  const claimableMainCount = ACADEMY_QUESTS.filter(
+    (q) => !save.claimedQuests.includes(q.id) && getMetricValue(save, q.metric) >= q.target
   ).length;
+  const claimableDailyCount = todaysDailyQuests.filter(
+    (dq) =>
+      !currentDailyState.claimedIds.includes(dq.id) &&
+      getDailyQuestProgress(currentDailyState, dq.kind) >= dq.target
+  ).length;
+  const claimableEndlessCount = ENDLESS_ACHIEVEMENTS.filter((ach) => {
+    const tier = (save.endlessAchievementTiers || {})[ach.id] || 0;
+    return getMetricValue(save, ach.metric) >= getEndlessTierTarget(ach, tier);
+  }).length;
+  const claimableQuestCount = claimableMainCount + claimableDailyCount + claimableEndlessCount;
 
   const selectedDef = selectedRoom ? ROOM_MAP[selectedRoom] : null;
   const selectedProg = selectedRoom ? save.rooms[selectedRoom] : null;
@@ -620,7 +742,7 @@ export default function App() {
 
   return (
     <div className={`academy-app daylight-${daylight}`} data-testid="academy-app">
-      {/* Cutaway 32x24 Grand Medieval Grid Campus */}
+      {/* Cutaway 72x54 Grand Medieval City Campus */}
       <CampusCanvas
         save={save}
         locale={locale}
@@ -628,6 +750,8 @@ export default function App() {
         selectedRoomId={selectedRoom}
         petPulse={petPulse}
         surgeSeq={surgeSeq}
+        resetSeq={resetSeq}
+        zoomCmd={zoomCmd}
         onSelectRoom={(id) => {
           academyAudio.playClick();
           setSelectedRoom(id);
@@ -654,22 +778,13 @@ export default function App() {
         onExamResult={handleExamResult}
         onProductionDeploy={handleProductionDeploy}
         onSnackServed={handleSnackServed}
-        onCongestionChange={setCongestedIds}
       />
 
-      {/* Ornate Medieval Top HUD */}
+      {/* Clean Centered Top HUD (NO top-left brand pill, absolute pixel-centered resources!) */}
       <header className="hud-top">
-        <div className="hud-brand-pill">
-          <span className="brand-crest">🏰🐱</span>
-          <div>
-            <div className="brand-title">{copy.title}</div>
-            <div className="brand-sub">
-              {copy.rankPrefix} Lv.{save.headmasterRank} · {pickText(currentRankDef.title, locale)}
-            </div>
-          </div>
-        </div>
+        <div className="hud-spacer" aria-hidden="true" />
 
-        <div className="hud-resources">
+        <div className="hud-resources" data-testid="hud-resources">
           <div className="res-pill gold" data-testid="hud-gold">
             <Coins size={15} />
             <strong>{formatNumber(save.gold)}</strong>
@@ -749,18 +864,47 @@ export default function App() {
         </div>
       </header>
 
-      {/* Helpful Campus Hint Bar + Active Boost Indicators */}
-      <div className="campus-hint-bar">
-        <span>{copy.campusHint}</span>
-        {isOverclockActive(save) && (
-          <span className="boost-pill">{copy.overclockActive}</span>
-        )}
-        {isExamCharmActive(save) && (
-          <span className="boost-pill">{copy.examCharmActive}</span>
-        )}
-        {congestedIds.length > 0 && (
-          <span className="congestion-pill">⚠️ {copy.queueCongested}</span>
-        )}
+      {/* Active Timed Boost Indicators ONLY (zero permanent tutorial or global congestion banners!) */}
+      {(isOverclockActive(save) || isExamCharmActive(save)) && (
+        <div className="campus-hint-bar">
+          {isOverclockActive(save) && (
+            <span className="boost-pill">{copy.overclockActive}</span>
+          )}
+          {isExamCharmActive(save) && (
+            <span className="boost-pill">{copy.examCharmActive}</span>
+          )}
+        </div>
+      )}
+
+      {/* Floating Camera Zoom Controls (+ / - / Fit) */}
+      <div className="zoom-controls" data-testid="zoom-controls">
+        <button
+          type="button"
+          className="zoom-btn"
+          title={copy.zoomIn}
+          data-testid="zoom-in-btn"
+          onClick={() => setZoomCmd({ kind: 'in', seq: Date.now() })}
+        >
+          <ZoomIn size={16} />
+        </button>
+        <button
+          type="button"
+          className="zoom-btn"
+          title={copy.zoomOut}
+          data-testid="zoom-out-btn"
+          onClick={() => setZoomCmd({ kind: 'out', seq: Date.now() })}
+        >
+          <ZoomOut size={16} />
+        </button>
+        <button
+          type="button"
+          className="zoom-btn"
+          title={copy.zoomFit}
+          data-testid="zoom-fit-btn"
+          onClick={() => setZoomCmd({ kind: 'reset', seq: Date.now() })}
+        >
+          <Maximize2 size={15} />
+        </button>
       </div>
 
       {/* Interactive Character Inspector Card (Click any Gemini Cat on Campus!) */}
@@ -822,6 +966,15 @@ export default function App() {
                 onClick={() => {
                   academyAudio.playUpgrade();
                   setPetPulse({ studentId: inspectedChar.id as number, seq: Date.now() });
+                  setSave((prev) => {
+                    const daily = ensureDailyState(prev);
+                    return {
+                      ...prev,
+                      totalPetsGiven: (prev.totalPetsGiven || 0) + 1,
+                      dailyState: { ...daily, pets: daily.pets + 1 },
+                      updatedAt: Date.now(),
+                    };
+                  });
                   setInspectedChar((prev) =>
                     prev
                       ? { ...prev, stamina: Math.min(100, (prev.stamina ?? 80) + 25), petBoosted: true }
@@ -1004,7 +1157,7 @@ export default function App() {
                   const seatMax = selectedDef.maxSeats - selectedDef.baseSeats + 1;
                   const seatBulk = computeBulkUpgrade(
                     selectedDef.baseSeatCost,
-                    GROWTH_SEAT,
+                    selectedDef.seatGrowth,
                     selectedProg.seatLevel,
                     save.buyMode,
                     save.gold,
@@ -1504,37 +1657,209 @@ export default function App() {
               </div>
             )}
 
-            {/* 5. Quests */}
+            {/* 5. 3-Tab Quests: Main Quests (Active/Done) | Daily Quests (4/day + Countdown) | 10 Endless Tiered Achievements */}
             {activeTab === 'quests' && (
-              <div className="quest-list">
-                {ACADEMY_QUESTS.map((q) => {
-                  const prog = getQuestProgressValue(save, q);
-                  const pct = Math.min(100, Math.round((prog / q.target) * 100));
-                  const claimed = save.claimedQuests.includes(q.id);
-                  const ready = !claimed && prog >= q.target;
-                  return (
-                    <div key={q.id} className="quest-row">
-                      <div className="quest-info">
-                        <h4>{pickText(q.title, locale)}</h4>
-                        <div className="quest-bar">
-                          <div style={{ width: `${pct}%` }} />
-                        </div>
-                        <small>
-                          {formatNumber(Math.min(prog, q.target))} / {formatNumber(q.target)} · +
-                          {formatNumber(q.rewardGold)}G, +{q.rewardGems}💎
-                        </small>
-                      </div>
+              <div className="drawer-grid-wrap">
+                <div className="quest-subtabs" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={questSubTab === 'main'}
+                    className={questSubTab === 'main' ? 'is-active' : ''}
+                    data-testid="quest-tab-main"
+                    onClick={() => setQuestSubTab('main')}
+                  >
+                    📜 {copy.questTabMain} {claimableMainCount > 0 ? `(${claimableMainCount})` : ''}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={questSubTab === 'daily'}
+                    className={questSubTab === 'daily' ? 'is-active' : ''}
+                    data-testid="quest-tab-daily"
+                    onClick={() => setQuestSubTab('daily')}
+                  >
+                    📅 {copy.questTabDaily} {claimableDailyCount > 0 ? `(${claimableDailyCount})` : ''}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={questSubTab === 'achievements'}
+                    className={questSubTab === 'achievements' ? 'is-active' : ''}
+                    data-testid="quest-tab-achievements"
+                    onClick={() => setQuestSubTab('achievements')}
+                  >
+                    🏆 {copy.questTabAchievements}{' '}
+                    {claimableEndlessCount > 0 ? `(${claimableEndlessCount})` : ''}
+                  </button>
+                </div>
+
+                {questSubTab === 'main' && (
+                  <>
+                    <div className="buy-mode-bar" style={{ gridTemplateColumns: '1fr 1fr' }}>
                       <button
                         type="button"
-                        className={`action-btn ${ready ? 'gold' : 'secondary'} compact`}
-                        disabled={!ready}
-                        onClick={() => handleClaimQuest(q.id, q.rewardGold, q.rewardGems)}
+                        className={mainQuestFilter === 'active' ? 'is-active' : ''}
+                        onClick={() => setMainQuestFilter('active')}
                       >
-                        {claimed ? copy.questClaimed : copy.questClaimBtn}
+                        ⏳ {copy.questFilterActive} (
+                        {ACADEMY_QUESTS.filter((q) => !save.claimedQuests.includes(q.id)).length})
+                      </button>
+                      <button
+                        type="button"
+                        className={mainQuestFilter === 'done' ? 'is-active' : ''}
+                        onClick={() => setMainQuestFilter('done')}
+                      >
+                        ✅ {copy.questFilterDone} ({save.claimedQuests.length})
                       </button>
                     </div>
-                  );
-                })}
+                    <div className="quest-list">
+                      {mainQuestFilter === 'active' ? (
+                        ACADEMY_QUESTS.filter((q) => !save.claimedQuests.includes(q.id)).length === 0 ? (
+                          <div className="quest-empty-msg">✨ {copy.questAllDone}</div>
+                        ) : (
+                          ACADEMY_QUESTS.filter((q) => !save.claimedQuests.includes(q.id)).map((q) => {
+                            const prog = getMetricValue(save, q.metric);
+                            const pct = Math.min(100, Math.round((prog / q.target) * 100));
+                            const ready = prog >= q.target;
+                            return (
+                              <div key={q.id} className="quest-row">
+                                <div className="quest-info">
+                                  <h4>{pickText(q.title, locale)}</h4>
+                                  <div className="quest-bar">
+                                    <div style={{ width: `${pct}%` }} />
+                                  </div>
+                                  <small>
+                                    {formatNumber(Math.min(prog, q.target))} / {formatNumber(q.target)} · +
+                                    {formatNumber(q.rewardGold)}G, +{q.rewardGems}💎
+                                  </small>
+                                </div>
+                                <button
+                                  type="button"
+                                  className={`action-btn ${ready ? 'gold' : 'secondary'} compact`}
+                                  disabled={!ready}
+                                  onClick={() => handleClaimQuest(q.id, q.rewardGold, q.rewardGems)}
+                                >
+                                  {copy.questClaimBtn}
+                                </button>
+                              </div>
+                            );
+                          })
+                        )
+                      ) : (
+                        ACADEMY_QUESTS.filter((q) => save.claimedQuests.includes(q.id)).map((q) => (
+                          <div key={q.id} className="quest-row is-done">
+                            <div className="quest-info">
+                              <h4>✅ {pickText(q.title, locale)}</h4>
+                              <small>
+                                +{formatNumber(q.rewardGold)}G, +{q.rewardGems}💎
+                              </small>
+                            </div>
+                            <span className="ach-done-pill">{copy.questClaimed}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {questSubTab === 'daily' && (
+                  <div className="quest-list">
+                    <div className="snack-summary-bar">
+                      <span>📅 {currentDailyState.dateKey}</span>
+                      <strong>
+                        ⏳ {copy.dailyResetIn}: {formatDuration(secondsUntilDailyReset, locale)}
+                      </strong>
+                    </div>
+                    {todaysDailyQuests.map((dq) => {
+                      const prog = getDailyQuestProgress(currentDailyState, dq.kind);
+                      const pct = Math.min(100, Math.round((prog / dq.target) * 100));
+                      const claimed = currentDailyState.claimedIds.includes(dq.id);
+                      const ready = !claimed && prog >= dq.target;
+                      return (
+                        <div key={dq.id} className="quest-row" data-testid={`daily-${dq.id}`}>
+                          <div className="quest-info">
+                            <h4>
+                              {dq.icon} {pickText(dq.title, locale)}
+                            </h4>
+                            <div className="quest-bar">
+                              <div style={{ width: `${pct}%` }} />
+                            </div>
+                            <small>
+                              {formatNumber(Math.min(prog, dq.target))} / {formatNumber(dq.target)} · +
+                              {formatNumber(dq.rewardGold)}G, +{dq.rewardGems}💎
+                            </small>
+                          </div>
+                          {claimed ? (
+                            <span className="ach-done-pill">{copy.questClaimed}</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className={`action-btn ${ready ? 'gold' : 'secondary'} compact`}
+                              disabled={!ready}
+                              onClick={() =>
+                                handleClaimDailyQuest(dq.id, dq.rewardGold, dq.rewardGems)
+                              }
+                            >
+                              {copy.questClaimBtn}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {questSubTab === 'achievements' && (
+                  <div className="card-grid">
+                    {ENDLESS_ACHIEVEMENTS.map((ach) => {
+                      const tier = (save.endlessAchievementTiers || {})[ach.id] || 0;
+                      const target = getEndlessTierTarget(ach, tier);
+                      const rewardGems = getEndlessTierGems(ach, tier);
+                      const prog = getMetricValue(save, ach.metric);
+                      const pct = Math.min(100, Math.round((prog / target) * 100));
+                      const ready = prog >= target;
+                      return (
+                        <div
+                          key={ach.id}
+                          className={`mgmt-card ach-card ${ready ? 'is-claimed' : ''}`}
+                          data-testid={`ach-${ach.id}`}
+                        >
+                          <div className="mgmt-card-top">
+                            <span className="mgmt-icon" style={{ background: ready ? '#f59e0b' : '#4c1d95' }}>
+                              {ach.icon}
+                            </span>
+                            <div>
+                              <h4>
+                                {pickText(ach.title, locale)}{' '}
+                                <span style={{ color: '#fde047' }}>
+                                  {copy.endlessTierPrefix}
+                                  {tier + 1}
+                                </span>
+                              </h4>
+                              <small>
+                                {formatNumber(Math.min(prog, target))} / {formatNumber(target)} · +
+                                {rewardGems}💎
+                              </small>
+                            </div>
+                          </div>
+                          <p className="mgmt-desc">{pickText(ach.description, locale)}</p>
+                          <div className="quest-bar">
+                            <div style={{ width: `${pct}%` }} />
+                          </div>
+                          <button
+                            type="button"
+                            className={`action-btn ${ready ? 'gold' : 'secondary'} compact`}
+                            disabled={!ready}
+                            onClick={() => handleClaimEndlessAchievement(ach.id, rewardGems)}
+                          >
+                            {copy.achClaimBtn} (+{rewardGems}💎)
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1854,15 +2179,78 @@ export default function App() {
               <button
                 type="button"
                 className="action-btn danger compact"
-                onClick={() => {
-                  const fresh = createInitialSave(Date.now(), locale);
-                  setSave(fresh);
-                  persistLocalSave(fresh);
-                  setCloudOpen(false);
-                }}
+                data-testid="reset-academy-btn"
+                onClick={handleResetAcademy}
               >
                 {copy.resetProgressBtn}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Opening Story Visual Novel Dialogue Modal (First Launch / New Game) */}
+      {!save.introStorySeen && (
+        <div className="modal-backdrop story-backdrop" data-testid="story-intro-modal">
+          <div
+            className="story-vn-box"
+            style={{
+              backgroundImage:
+                "linear-gradient(165deg, rgba(28,20,66,0.92), rgba(16,11,40,0.96)), url('./assets/ui/ui_drawer_texture.png')",
+              backgroundSize: 'cover, 240px 240px',
+            }}
+          >
+            <div className="story-portrait-col">
+              <div
+                className="story-portrait-frame"
+                style={{ borderColor: activeStoryLine.accent }}
+              >
+                <img src={activeStoryLine.avatar} alt={activeStoryLine.speaker} />
+              </div>
+            </div>
+            <div className="story-content-col">
+              <div className="story-speaker-row">
+                <span className="story-speaker-name" style={{ color: activeStoryLine.accent }}>
+                  {activeStoryLine.speaker}
+                </span>
+                <span className="story-speaker-role">{activeStoryLine.role}</span>
+                <span className="story-progress-pill">
+                  {storyIdx + 1} / {copy.storyLines.length}
+                </span>
+              </div>
+              <p className="story-dialogue-text">
+                {activeStoryLine.text.slice(0, storyChars)}
+                {storyChars < activeStoryLine.text.length && <span className="story-cursor">▍</span>}
+              </p>
+              <div className="story-actions">
+                <button
+                  type="button"
+                  className="action-btn secondary compact"
+                  data-testid="story-skip-btn"
+                  onClick={() =>
+                    setSave((p) => ({ ...p, introStorySeen: true, updatedAt: Date.now() }))
+                  }
+                >
+                  {copy.storySkip}
+                </button>
+                <button
+                  type="button"
+                  className="action-btn gold compact"
+                  data-testid="story-next-btn"
+                  onClick={() => {
+                    academyAudio.playClick();
+                    if (storyChars < activeStoryLine.text.length) {
+                      setStoryChars(activeStoryLine.text.length);
+                    } else if (storyIdx < copy.storyLines.length - 1) {
+                      setStoryIdx((i) => i + 1);
+                    } else {
+                      setSave((p) => ({ ...p, introStorySeen: true, updatedAt: Date.now() }));
+                    }
+                  }}
+                >
+                  {storyIdx >= copy.storyLines.length - 1 ? copy.storyFinish : copy.storyNext}
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -79,6 +79,56 @@ export class SpriteAnimator {
       };
     }
 
+    // 1a. Preload all 6 8-direction student walk sprite sheets directly (guaranteed instant 4-frame walk animation!)
+    const directStudentSheets: Partial<Record<CatVariantId, string>> = {
+      starlight: './assets/sprites/student_starlight_8dir.png',
+      carbon: './assets/sprites/student_carbon_8dir.png',
+      hydrogen: './assets/sprites/student_hydrogen_8dir.png',
+      neon: './assets/sprites/student_neon_8dir.png',
+      helium: './assets/sprites/student_helium_8dir.png',
+      argon: './assets/sprites/student_argon_8dir.png',
+    };
+    for (const [id, src] of Object.entries(directStudentSheets) as Array<[CatVariantId, string]>) {
+      const img = new Image();
+      img.src = src;
+      img.onload = () => {
+        if (!this.studentSheets[id]) {
+          this.studentSheets[id] = {
+            image: img,
+            frameW: 128,
+            frameH: 128,
+            cols: 4,
+            rows: 8,
+            directions: DIR8_ORDER,
+          };
+        }
+      };
+    }
+
+    // 1b. Preload outdoor meadow & forest assets directly (guaranteed zero-lag availability)
+    const directTiles: Record<string, string> = {
+      meadow_grass: './assets/tiles/tile_meadow_grass.png',
+    };
+    for (const [key, src] of Object.entries(directTiles)) {
+      const img = new Image();
+      img.src = src;
+      img.onload = () => {
+        this.tileImages[key] = img;
+      };
+    }
+    const directProps: Record<string, string> = {
+      magic_tree_1: './assets/tiles/prop_magic_tree_1.png',
+      magic_tree_2: './assets/tiles/prop_magic_tree_2.png',
+      hedge_flower: './assets/tiles/prop_hedge_flower.png',
+    };
+    for (const [key, src] of Object.entries(directProps)) {
+      const img = new Image();
+      img.src = src;
+      img.onload = () => {
+        this.propImages[key] = img;
+      };
+    }
+
     // 2. Load Game Artist's sprites.json v2 manifest
     try {
       const res = await fetch('./assets/sprites/sprites.json', { cache: 'no-cache' });
@@ -171,13 +221,15 @@ export class SpriteAnimator {
     const sheet = this.studentSheets[variantId];
     if (sheet && sheet.image.complete && sheet.image.naturalWidth > 0) {
       const row = Math.max(0, sheet.directions.indexOf(dir)) % sheet.rows;
+      // 6.5 FPS crisp 4-column walk cycle when moving; gentle rhythmic study/celebrate animation
       const col = isMoving
-        ? Math.floor(walkCycle * sheet.cols) % sheet.cols
+        ? Math.floor(walkCycle * 6.5) % sheet.cols
         : action === 'study' || action === 'celebrate'
-          ? Math.floor(walkCycle * 1.8) % sheet.cols
+          ? Math.floor(walkCycle * 2.2) % sheet.cols
           : 0;
       const sx = col * sheet.frameW;
       const sy = row * sheet.frameH;
+      const strideBob = isMoving ? Math.abs(Math.sin(walkCycle * Math.PI * 3.25)) * 1.8 : 0;
       ctx.drawImage(
         sheet.image,
         sx,
@@ -185,7 +237,7 @@ export class SpriteAnimator {
         sheet.frameW,
         sheet.frameH,
         -size / 2,
-        -size + 5,
+        -size + 5 - strideBob,
         size,
         size
       );
