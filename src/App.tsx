@@ -7,6 +7,14 @@ import {
   Gem,
   GraduationCap,
   Moon,
+  Music,
+  Pause,
+  Play,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  SkipBack,
+  SkipForward,
   Sparkles,
   Sun,
   Sunrise,
@@ -18,26 +26,34 @@ import {
 import {
   ACADEMY_QUESTS,
   CAT_VARIANTS,
-  FACILITIES,
-  FACILITY_MAP,
   FACULTY_LIST,
+  FACULTY_MAP,
   HEADMASTER_RANKS,
+  ROOMS,
+  ROOM_MAP,
   SNACK_RECIPES,
 } from './data/academyData';
 import {
+  GROWTH_EXAM,
+  GROWTH_OUTPUT,
+  GROWTH_SEAT,
+  GROWTH_SPEED,
   MIN_OFFLINE_POPUP_SECONDS,
   applyOfflineEarnings,
+  computeBulkUpgrade,
   computeOfflineEarnings,
   createInitialSave,
   formatDuration,
   formatNumber,
   getEconomyRates,
-  getFacilityStats,
+  getExamPassRate,
   getFacultyUpgradeCost,
   getNextHeadmasterRank,
+  getNextMilestone,
   getQuestProgressValue,
   getRecipeRevenuePerSec,
   getRecipeUpgradeCost,
+  getRoomStats,
   resolveDaylightPhase,
 } from './engine/simulation';
 import {
@@ -55,11 +71,13 @@ import { UI_COPY, pickText } from './i18n';
 import { CampusCanvas } from './components/CampusCanvas';
 import type {
   AcademySave,
+  BgmPlayMode,
+  BuyMode,
   CatVariantId,
-  FacilityId,
   FacultyId,
   Locale,
   OfflineEarningsReport,
+  RoomId,
   SnackRecipeId,
   TimeOfDayMode,
 } from './types';
@@ -67,6 +85,8 @@ import type {
 type DrawerTab = 'campus' | 'snackbar' | 'faculty' | 'catdex' | 'quests' | null;
 
 const TIME_MODES: TimeOfDayMode[] = ['auto', 'dawn', 'day', 'dusk', 'night'];
+const BUY_MODES: BuyMode[] = ['1x', '10x', 'MAX'];
+const PLAY_MODES: BgmPlayMode[] = ['order', 'shuffle', 'loop'];
 
 export default function App() {
   const [save, setSave] = useState<AcademySave>(() => {
@@ -82,10 +102,14 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<DrawerTab>(null);
-  const [selectedFacility, setSelectedFacility] = useState<FacilityId | null>(null);
-  const [congestedIds, setCongestedIds] = useState<FacilityId[]>([]);
+  const [selectedRoom, setSelectedRoom] = useState<RoomId | null>(null);
+  const [congestedIds, setCongestedIds] = useState<RoomId[]>([]);
   const [nowDate, setNowDate] = useState(() => new Date());
   const [toast, setToast] = useState<string | null>(null);
+
+  // Music Player Modal state
+  const [musicOpen, setMusicOpen] = useState(false);
+  const [, setAudioTick] = useState(0);
 
   // Cloud Sync state
   const [cloudOpen, setCloudOpen] = useState(false);
@@ -118,23 +142,29 @@ export default function App() {
     }, 2400);
   }, []);
 
-  // Sync sound preference
+  // Load BGM manifest & subscribe to playback state
   useEffect(() => {
-    academyAudio.setEnabled(save.soundEnabled);
-  }, [save.soundEnabled]);
+    academyAudio.loadTracksManifest();
+    return academyAudio.subscribe(() => setAudioTick((v) => v + 1));
+  }, []);
 
-  // Real-time local clock tick (every 10s for daylight & clock display)
+  // Sync audio settings into engine
+  useEffect(() => {
+    academyAudio.applySettings(save.audio);
+  }, [save.audio]);
+
+  // Real-time local clock tick
   useEffect(() => {
     const id = window.setInterval(() => setNowDate(new Date()), 10_000);
     return () => window.clearInterval(id);
   }, []);
 
-  // Passive background income tick (1s) so numbers stay fluid even if zoomed out
+  // Fluid passive income tick (1s)
   useEffect(() => {
     const id = window.setInterval(() => {
       setSave((prev) => {
         const r = getEconomyRates(prev);
-        const gain = r.totalGoldPerSec * 0.35; // visual students cover the other ~65% directly
+        const gain = r.totalGoldPerSec * 0.35;
         if (gain <= 0) return prev;
         return {
           ...prev,
@@ -148,7 +178,7 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Persist save to localStorage every 2.5s and on page hide
+  // LocalStorage autosave
   const saveRef = useRef(save);
   saveRef.current = save;
   useEffect(() => {
@@ -163,15 +193,40 @@ export default function App() {
     };
   }, []);
 
-  // Visual campus callbacks
-  const handleStudentGraduated = useCallback(
-    (variantId: CatVariantId, bonusGold: number, earnedGem: boolean) => {
+  // Canvas lifecycle callbacks
+  const handleTrainingComplete = useCallback((gold: number) => {
+    setSave((prev) => ({
+      ...prev,
+      gold: prev.gold + gold,
+      totalGoldEarned: prev.totalGoldEarned + gold,
+      lastSavedAt: Date.now(),
+      updatedAt: Date.now(),
+    }));
+  }, []);
+
+  const handleExamResult = useCallback((passed: boolean, gold: number) => {
+    if (passed) academyAudio.playExamPass();
+    else academyAudio.playExamFail();
+    setSave((prev) => ({
+      ...prev,
+      gold: prev.gold + gold,
+      totalGoldEarned: prev.totalGoldEarned + gold,
+      totalExamsPassed: prev.totalExamsPassed + (passed ? 1 : 0),
+      totalExamsFailed: prev.totalExamsFailed + (passed ? 0 : 1),
+      lastSavedAt: Date.now(),
+      updatedAt: Date.now(),
+    }));
+  }, []);
+
+  const handleProductionDeploy = useCallback(
+    (variantId: CatVariantId, gold: number, earnedGem: boolean) => {
       academyAudio.playGraduate();
       setSave((prev) => ({
         ...prev,
-        gold: prev.gold + bonusGold,
+        gold: prev.gold + gold,
         gems: prev.gems + (earnedGem ? 1 : 0),
-        totalGoldEarned: prev.totalGoldEarned + bonusGold,
+        reputation: prev.reputation + 2,
+        totalGoldEarned: prev.totalGoldEarned + gold,
         totalGraduates: prev.totalGraduates + 1,
         variantGraduates: {
           ...prev.variantGraduates,
@@ -194,7 +249,6 @@ export default function App() {
     }));
   }, []);
 
-  // Claim offline earnings
   const handleClaimOffline = () => {
     if (!offlineReport) return;
     academyAudio.playUpgrade();
@@ -206,47 +260,64 @@ export default function App() {
     setOfflineReport(null);
   };
 
-  // Facility actions
-  const handleUnlockFacility = (id: FacilityId) => {
-    const def = FACILITY_MAP[id];
+  // Room unlock & exponential bulk upgrades
+  const handleUnlockRoom = (id: RoomId) => {
+    const def = ROOM_MAP[id];
     if (save.headmasterRank < def.unlockRank || save.gold < def.unlockCostGold) return;
     academyAudio.playUpgrade();
     setSave((prev) => ({
       ...prev,
       gold: prev.gold - def.unlockCostGold,
-      facilities: {
-        ...prev.facilities,
-        [id]: { unlocked: true, level: 1, seatLevel: 1, speedLevel: 1 },
+      rooms: {
+        ...prev.rooms,
+        [id]: { unlocked: true, outputLevel: 1, seatLevel: 1, speedLevel: 1, examLevel: 1 },
       },
       updatedAt: Date.now(),
     }));
   };
 
-  const handleUpgradeFacility = (id: FacilityId, field: 'level' | 'seatLevel' | 'speedLevel') => {
-    const stats = getFacilityStats(save, id);
-    const cost =
-      field === 'level'
-        ? stats.upgradeCostGold
+  const handleBulkUpgradeRoom = (
+    id: RoomId,
+    field: 'outputLevel' | 'seatLevel' | 'speedLevel' | 'examLevel'
+  ) => {
+    const def = ROOM_MAP[id];
+    const prog = save.rooms[id];
+    const baseCost =
+      field === 'outputLevel'
+        ? def.baseOutputCost
         : field === 'seatLevel'
-          ? stats.seatUpgradeCostGold
-          : stats.speedUpgradeCostGold;
-    if (save.gold < cost) return;
+          ? def.baseSeatCost
+          : field === 'speedLevel'
+            ? def.baseSpeedCost
+            : def.baseExamCost;
+    const growth =
+      field === 'outputLevel'
+        ? GROWTH_OUTPUT
+        : field === 'seatLevel'
+          ? GROWTH_SEAT
+          : field === 'speedLevel'
+            ? GROWTH_SPEED
+            : GROWTH_EXAM;
+    const maxLvl = field === 'seatLevel' ? def.maxSeats - def.baseSeats + 1 : 999;
+
+    const bulk = computeBulkUpgrade(baseCost, growth, prog[field], save.buyMode, save.gold, maxLvl);
+    if (bulk.count <= 0 || save.gold < bulk.totalCost) return;
     academyAudio.playUpgrade();
     setSave((prev) => ({
       ...prev,
-      gold: prev.gold - cost,
-      facilities: {
-        ...prev.facilities,
+      gold: prev.gold - bulk.totalCost,
+      rooms: {
+        ...prev.rooms,
         [id]: {
-          ...prev.facilities[id],
-          [field]: prev.facilities[id][field] + 1,
+          ...prev.rooms[id],
+          [field]: prev.rooms[id][field] + bulk.count,
         },
       },
       updatedAt: Date.now(),
     }));
   };
 
-  // Recipe actions
+  // Recipes
   const handleUpgradeRecipe = (id: SnackRecipeId) => {
     const cost = getRecipeUpgradeCost(save, id);
     if (save.gold < cost) return;
@@ -254,25 +325,25 @@ export default function App() {
     setSave((prev) => ({
       ...prev,
       gold: prev.gold - cost,
-      recipes: {
-        ...prev.recipes,
-        [id]: (prev.recipes[id] || 0) + 1,
-      },
+      recipes: { ...prev.recipes, [id]: (prev.recipes[id] || 0) + 1 },
       updatedAt: Date.now(),
     }));
   };
 
-  // Faculty actions
+  // Faculty Hire / Upgrade / Assign to Room
   const handleUpgradeFaculty = (id: FacultyId) => {
     const lvl = save.faculty[id] || 0;
     const cost = getFacultyUpgradeCost(save, id);
     if (lvl === 0) {
       if (save.gems < cost) return;
       academyAudio.playUpgrade();
+      const specialty = FACULTY_MAP[id].specialtyRoom;
+      const autoRoom = save.rooms[specialty].unlocked ? specialty : 'pretraining';
       setSave((prev) => ({
         ...prev,
         gems: prev.gems - cost,
         faculty: { ...prev.faculty, [id]: 1 },
+        facultyAssignments: { ...prev.facultyAssignments, [id]: autoRoom },
         updatedAt: Date.now(),
       }));
     } else {
@@ -287,13 +358,23 @@ export default function App() {
     }
   };
 
-  // Unlock rare Gemini cat variant
+  const handleAssignFaculty = (facultyId: FacultyId, roomId: RoomId | null) => {
+    academyAudio.playClick();
+    setSave((prev) => {
+      const nextAssign = { ...prev.facultyAssignments };
+      // Ensure 1 professor per room: unassign anyone else currently in that room
+      if (roomId) {
+        for (const fid of Object.keys(nextAssign) as FacultyId[]) {
+          if (nextAssign[fid] === roomId) nextAssign[fid] = null;
+        }
+      }
+      nextAssign[facultyId] = roomId;
+      return { ...prev, facultyAssignments: nextAssign, updatedAt: Date.now() };
+    });
+  };
+
   const handleUnlockVariant = (id: CatVariantId, costGems: number, reqRank: number) => {
-    if (
-      save.unlockedVariants.includes(id) ||
-      save.headmasterRank < reqRank ||
-      save.gems < costGems
-    ) {
+    if (save.unlockedVariants.includes(id) || save.headmasterRank < reqRank || save.gems < costGems) {
       return;
     }
     academyAudio.playUpgrade();
@@ -305,7 +386,6 @@ export default function App() {
     }));
   };
 
-  // Promote Headmaster rank
   const handlePromoteRank = () => {
     if (!nextRank) return;
     if (save.totalGraduates < nextRank.reqGraduates || save.gold < nextRank.costGold) return;
@@ -318,7 +398,6 @@ export default function App() {
     }));
   };
 
-  // Claim quest
   const handleClaimQuest = (questId: string, rewardGold: number, rewardGems: number) => {
     if (save.claimedQuests.includes(questId)) return;
     academyAudio.playUpgrade();
@@ -398,17 +477,21 @@ export default function App() {
   const cycleTimeMode = () => {
     academyAudio.playClick();
     const idx = TIME_MODES.indexOf(save.timeMode);
-    const next = TIME_MODES[(idx + 1) % TIME_MODES.length];
-    setSave((prev) => ({ ...prev, timeMode: next }));
+    setSave((p) => ({ ...p, timeMode: TIME_MODES[(idx + 1) % TIME_MODES.length] }));
   };
+
+  const tracks = academyAudio.getTracks();
+  const isPlayingBgm = academyAudio.getIsPlaying();
+  const currentTrack = tracks[save.audio.currentTrackIndex % tracks.length] ?? tracks[0];
 
   const claimableQuestCount = ACADEMY_QUESTS.filter(
     (q) => !save.claimedQuests.includes(q.id) && getQuestProgressValue(save, q) >= q.target
   ).length;
 
-  const selectedDef = selectedFacility ? FACILITY_MAP[selectedFacility] : null;
-  const selectedProg = selectedFacility ? save.facilities[selectedFacility] : null;
-  const selectedStats = selectedFacility ? getFacilityStats(save, selectedFacility) : null;
+  const selectedDef = selectedRoom ? ROOM_MAP[selectedRoom] : null;
+  const selectedProg = selectedRoom ? save.rooms[selectedRoom] : null;
+  const selectedStats = selectedRoom ? getRoomStats(save, selectedRoom) : null;
+  const nextMilestone = selectedProg ? getNextMilestone(selectedProg.outputLevel) : null;
 
   const timeIcon =
     daylight === 'dawn' ? (
@@ -423,26 +506,28 @@ export default function App() {
 
   return (
     <div className={`academy-app daylight-${daylight}`} data-testid="academy-app">
-      {/* Interactive 2.5D Isometric Campus Viewport */}
+      {/* Cutaway 24x18 Isometric Medieval Grid Campus */}
       <CampusCanvas
         save={save}
         locale={locale}
         daylight={daylight}
-        selectedFacilityId={selectedFacility}
-        onSelectFacility={(id) => {
+        selectedRoomId={selectedRoom}
+        onSelectRoom={(id) => {
           academyAudio.playClick();
-          setSelectedFacility(id);
+          setSelectedRoom(id);
           setActiveTab(null);
         }}
-        onStudentGraduated={handleStudentGraduated}
+        onTrainingComplete={handleTrainingComplete}
+        onExamResult={handleExamResult}
+        onProductionDeploy={handleProductionDeploy}
         onSnackServed={handleSnackServed}
         onCongestionChange={setCongestedIds}
       />
 
-      {/* Top HUD Bar */}
+      {/* Ornate Medieval Top HUD */}
       <header className="hud-top">
         <div className="hud-brand-pill">
-          <span className="brand-crest">🐱✨</span>
+          <span className="brand-crest">🏰🐱</span>
           <div>
             <div className="brand-title">{copy.title}</div>
             <div className="brand-sub">
@@ -453,18 +538,23 @@ export default function App() {
 
         <div className="hud-resources">
           <div className="res-pill gold" data-testid="hud-gold">
-            <Coins size={16} />
+            <Coins size={15} />
             <strong>{formatNumber(save.gold)}</strong>
-            <span className="res-rate">+{formatNumber(rates.totalGoldPerSec)}{copy.perSec}</span>
+            <span className="res-rate">
+              +{formatNumber(rates.totalGoldPerSec)}
+              {copy.perSec}
+            </span>
           </div>
           <div className="res-pill gems" data-testid="hud-gems">
-            <Gem size={16} />
+            <Gem size={15} />
             <strong>{formatNumber(save.gems)}</strong>
           </div>
           <div className="res-pill grads" data-testid="hud-grads">
-            <GraduationCap size={16} />
+            <GraduationCap size={15} />
             <strong>{formatNumber(save.totalGraduates)}</strong>
-            <span className="res-rate">{rates.graduatesPerMin.toFixed(1)}{copy.perMin}</span>
+            <span className="res-rate">
+              {copy.examRateLabel} {Math.round(getExamPassRate(save) * 100)}%
+            </span>
           </div>
         </div>
 
@@ -477,7 +567,7 @@ export default function App() {
             title={copy.timeAuto}
           >
             {timeIcon}
-            <span>
+            <span className="hide-mobile">
               {save.timeMode === 'auto'
                 ? `${nowDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ${copy.timePhases[daylight]}`
                 : copy.timePhases[daylight]}
@@ -486,11 +576,15 @@ export default function App() {
 
           <button
             type="button"
-            className="hud-icon-btn"
-            onClick={() => setSave((p) => ({ ...p, soundEnabled: !p.soundEnabled }))}
-            aria-label={save.soundEnabled ? copy.soundOn : copy.soundOff}
+            className={`hud-icon-btn ${isPlayingBgm ? 'is-playing' : ''}`}
+            onClick={() => {
+              academyAudio.playClick();
+              setMusicOpen(true);
+            }}
+            data-testid="music-btn"
           >
-            {save.soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            <Music size={15} />
+            <span className="hide-mobile">{copy.musicBtn}</span>
           </button>
 
           <button
@@ -499,7 +593,7 @@ export default function App() {
             onClick={() => setCloudOpen(true)}
             data-testid="cloud-btn"
           >
-            <Cloud size={16} />
+            <Cloud size={15} />
             <span className="hide-mobile">{copy.cloudBtn}</span>
           </button>
 
@@ -522,7 +616,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Helpful Campus Hint Pill */}
+      {/* Helpful Campus Hint Bar */}
       <div className="campus-hint-bar">
         <span>{copy.campusHint}</span>
         {congestedIds.length > 0 && (
@@ -530,9 +624,9 @@ export default function App() {
         )}
       </div>
 
-      {/* Selected Building Upgrade Side Card */}
+      {/* Ornate Room Inspector (with 1x / 10x / MAX exponential upgrades & Milestone bar!) */}
       {selectedDef && selectedProg && selectedStats && (
-        <aside className="facility-inspector" data-testid="facility-inspector">
+        <aside className="facility-inspector" data-testid="room-inspector">
           <div className="inspector-head">
             <div className="inspector-title-row">
               <span className="inspector-icon" style={{ background: selectedDef.accent }}>
@@ -542,7 +636,7 @@ export default function App() {
                 <h3>{pickText(selectedDef.name, locale)}</h3>
                 <p>
                   {selectedProg.unlocked
-                    ? `${copy.levelPrefix}${selectedProg.level} · ${copy.unlocked}`
+                    ? `Lv.${selectedProg.outputLevel} · ×${selectedStats.milestoneMult}`
                     : copy.locked}
                 </p>
               </div>
@@ -550,7 +644,7 @@ export default function App() {
             <button
               type="button"
               className="close-x-btn"
-              onClick={() => setSelectedFacility(null)}
+              onClick={() => setSelectedRoom(null)}
               aria-label={copy.closeBtn}
             >
               <X size={18} />
@@ -569,76 +663,182 @@ export default function App() {
               )}
               <button
                 type="button"
-                className="action-btn primary"
+                className="action-btn gold full"
                 disabled={
                   save.headmasterRank < selectedDef.unlockRank ||
                   save.gold < selectedDef.unlockCostGold
                 }
-                onClick={() => handleUnlockFacility(selectedDef.id)}
-                data-testid="unlock-facility-btn"
+                onClick={() => handleUnlockRoom(selectedDef.id)}
+                data-testid="unlock-room-btn"
               >
-                {copy.unlockFacilityBtn} ({formatNumber(selectedDef.unlockCostGold)} G)
+                {copy.unlockRoomBtn} ({formatNumber(selectedDef.unlockCostGold)} G)
               </button>
             </div>
           ) : (
             <div className="inspector-stats">
+              {/* 1x / 10x / MAX Batch Buy Selector */}
+              <div className="buy-mode-bar" role="group" aria-label="Buy Multiplier">
+                {BUY_MODES.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={save.buyMode === m ? 'is-active' : ''}
+                    data-testid={`buymode-${m}`}
+                    onClick={() => {
+                      academyAudio.playClick();
+                      setSave((p) => ({ ...p, buyMode: m }));
+                    }}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+
+              {nextMilestone && (
+                <div className="milestone-box">
+                  <div className="milestone-row">
+                    <span>
+                      ✨ {copy.milestoneNext}: Lv.{nextMilestone.target} (×{nextMilestone.mult})
+                    </span>
+                    <strong>
+                      {selectedProg.outputLevel}/{nextMilestone.target}
+                    </strong>
+                  </div>
+                  <div className="quest-bar">
+                    <div
+                      style={{
+                        width: `${Math.min(100, (selectedProg.outputLevel / nextMilestone.target) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
               <div className="stat-row">
                 <span>{copy.seatsLabel}</span>
-                <strong>{selectedStats.seats}</strong>
+                <strong>
+                  {selectedStats.seats} / {selectedStats.maxSeats}
+                </strong>
               </div>
               <div className="stat-row">
                 <span>{copy.speedLabel}</span>
                 <strong>{selectedStats.durationSec.toFixed(1)}s</strong>
               </div>
-              {selectedDef.baseTuitionGold > 0 && (
-                <div className="stat-row">
-                  <span>{copy.tuitionLabel}</span>
-                  <strong>{formatNumber(selectedStats.tuitionGold)} G</strong>
+              <div className="stat-row">
+                <span>{copy.outputLabel}</span>
+                <strong>{formatNumber(selectedStats.outputGold)} G</strong>
+              </div>
+              <div className="stat-row">
+                <span>{copy.examBonusLabel}</span>
+                <strong>+{Math.round(selectedStats.examPassContribution * 100)}%</strong>
+              </div>
+
+              {selectedStats.assignedFaculty && (
+                <div className="assigned-badge">
+                  👩‍🏫 {pickText(FACULTY_MAP[selectedStats.assignedFaculty].name, locale)} (Lv.
+                  {save.faculty[selectedStats.assignedFaculty]})
                 </div>
               )}
 
               <div className="upgrade-btn-stack">
-                <button
-                  type="button"
-                  className="action-btn primary"
-                  disabled={save.gold < selectedStats.upgradeCostGold}
-                  onClick={() => handleUpgradeFacility(selectedDef.id, 'level')}
-                  data-testid="upgrade-tuition-btn"
-                >
-                  <span>{copy.upgradeTuitionBtn}</span>
-                  <b>{formatNumber(selectedStats.upgradeCostGold)} G</b>
-                </button>
-                <button
-                  type="button"
-                  className="action-btn secondary"
-                  disabled={save.gold < selectedStats.seatUpgradeCostGold}
-                  onClick={() => handleUpgradeFacility(selectedDef.id, 'seatLevel')}
-                >
-                  <span>
-                    {copy.upgradeSeatBtn} ({selectedStats.seats} → {selectedStats.seats + 1})
-                  </span>
-                  <b>{formatNumber(selectedStats.seatUpgradeCostGold)} G</b>
-                </button>
-                <button
-                  type="button"
-                  className="action-btn secondary"
-                  disabled={save.gold < selectedStats.speedUpgradeCostGold}
-                  onClick={() => handleUpgradeFacility(selectedDef.id, 'speedLevel')}
-                >
-                  <span>{copy.upgradeSpeedBtn}</span>
-                  <b>{formatNumber(selectedStats.speedUpgradeCostGold)} G</b>
-                </button>
+                {(() => {
+                  const outBulk = computeBulkUpgrade(
+                    selectedDef.baseOutputCost,
+                    GROWTH_OUTPUT,
+                    selectedProg.outputLevel,
+                    save.buyMode,
+                    save.gold
+                  );
+                  const seatMax = selectedDef.maxSeats - selectedDef.baseSeats + 1;
+                  const seatBulk = computeBulkUpgrade(
+                    selectedDef.baseSeatCost,
+                    GROWTH_SEAT,
+                    selectedProg.seatLevel,
+                    save.buyMode,
+                    save.gold,
+                    seatMax
+                  );
+                  const spdBulk = computeBulkUpgrade(
+                    selectedDef.baseSpeedCost,
+                    GROWTH_SPEED,
+                    selectedProg.speedLevel,
+                    save.buyMode,
+                    save.gold
+                  );
+                  const examBulk = computeBulkUpgrade(
+                    selectedDef.baseExamCost,
+                    GROWTH_EXAM,
+                    selectedProg.examLevel,
+                    save.buyMode,
+                    save.gold
+                  );
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        className="action-btn gold"
+                        disabled={save.gold < outBulk.totalCost}
+                        onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'outputLevel')}
+                        data-testid="upgrade-output-btn"
+                      >
+                        <span>
+                          {copy.upgradeOutputBtn} (+{outBulk.count})
+                        </span>
+                        <b>{formatNumber(outBulk.totalCost)} G</b>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="action-btn primary"
+                        disabled={seatBulk.count <= 0 || save.gold < seatBulk.totalCost}
+                        onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'seatLevel')}
+                        data-testid="upgrade-seat-btn"
+                      >
+                        <span>
+                          {seatBulk.count > 0
+                            ? `${copy.upgradeSeatBtn} (+${seatBulk.count})`
+                            : copy.maxSeatsReached}
+                        </span>
+                        {seatBulk.count > 0 && <b>{formatNumber(seatBulk.totalCost)} G</b>}
+                      </button>
+
+                      <button
+                        type="button"
+                        className="action-btn secondary"
+                        disabled={save.gold < spdBulk.totalCost}
+                        onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'speedLevel')}
+                      >
+                        <span>
+                          {copy.upgradeSpeedBtn} (+{spdBulk.count})
+                        </span>
+                        <b>{formatNumber(spdBulk.totalCost)} G</b>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="action-btn secondary"
+                        disabled={save.gold < examBulk.totalCost}
+                        onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'examLevel')}
+                      >
+                        <span>
+                          {copy.upgradeExamBtn} (+{examBulk.count})
+                        </span>
+                        <b>{formatNumber(examBulk.totalCost)} G</b>
+                      </button>
+                    </>
+                  );
+                })()}
               </div>
             </div>
           )}
         </aside>
       )}
 
-      {/* Bottom Navigation Dock */}
+      {/* Ornate Medieval Bottom Dock */}
       <nav className="bottom-dock" data-testid="bottom-dock">
         {(
           [
-            ['campus', '🏫', copy.tabCampus],
+            ['campus', '🏰', copy.tabCampus],
             ['snackbar', '🍜', copy.tabSnackBar],
             ['faculty', '👩‍🏫', copy.tabFaculty],
             ['catdex', '🐱', copy.tabCatDex],
@@ -652,7 +852,7 @@ export default function App() {
             data-testid={`tab-${tab}`}
             onClick={() => {
               academyAudio.playClick();
-              setSelectedFacility(null);
+              setSelectedRoom(null);
               setActiveTab((prev) => (prev === tab ? null : tab));
             }}
           >
@@ -665,12 +865,12 @@ export default function App() {
         ))}
       </nav>
 
-      {/* Bottom Slide-Up Management Drawer */}
+      {/* Slide-Up Management Drawer */}
       {activeTab && (
         <section className="management-drawer" data-testid={`drawer-${activeTab}`}>
           <div className="drawer-header">
             <h2>
-              {activeTab === 'campus' && `🏫 ${copy.tabCampus}`}
+              {activeTab === 'campus' && `🏰 ${copy.tabCampus}`}
               {activeTab === 'snackbar' && `🍜 ${copy.tabSnackBar}`}
               {activeTab === 'faculty' && `👩‍🏫 ${copy.tabFaculty}`}
               {activeTab === 'catdex' && `🐱 ${copy.tabCatDex}`}
@@ -687,7 +887,7 @@ export default function App() {
           </div>
 
           <div className="drawer-body">
-            {/* 1. Campus Buildings & Headmaster Rank */}
+            {/* 1. Campus Rooms & Prestige */}
             {activeTab === 'campus' && (
               <div className="drawer-grid-wrap">
                 <div className="prestige-card">
@@ -714,7 +914,7 @@ export default function App() {
                         {copy.promoteBtn} → Lv.{nextRank.rank}
                       </span>
                       <b>
-                        🎓 {save.totalGraduates}/{nextRank.reqGraduates} ·{' '}
+                        🚀 {save.totalGraduates}/{nextRank.reqGraduates} ·{' '}
                         {formatNumber(nextRank.costGold)}G
                       </b>
                     </button>
@@ -724,21 +924,28 @@ export default function App() {
                 </div>
 
                 <div className="card-grid">
-                  {FACILITIES.map((fac) => {
-                    const prog = save.facilities[fac.id];
-                    const st = getFacilityStats(save, fac.id);
+                  {ROOMS.map((room) => {
+                    const prog = save.rooms[room.id];
+                    const st = getRoomStats(save, room.id);
+                    const outBulk = computeBulkUpgrade(
+                      room.baseOutputCost,
+                      GROWTH_OUTPUT,
+                      prog.outputLevel,
+                      save.buyMode,
+                      save.gold
+                    );
                     return (
-                      <div key={fac.id} className={`mgmt-card ${prog.unlocked ? '' : 'is-locked'}`}>
+                      <div key={room.id} className={`mgmt-card ${prog.unlocked ? '' : 'is-locked'}`}>
                         <div className="mgmt-card-top">
-                          <span className="mgmt-icon" style={{ background: fac.accent }}>
-                            {fac.icon}
+                          <span className="mgmt-icon" style={{ background: room.accent }}>
+                            {room.icon}
                           </span>
                           <div>
-                            <h4>{pickText(fac.name, locale)}</h4>
+                            <h4>{pickText(room.name, locale)}</h4>
                             <small>
                               {prog.unlocked
-                                ? `Lv.${prog.level} · ${copy.seatsLabel} ${st.seats}`
-                                : `${copy.needRankPrefix}${fac.unlockRank}`}
+                                ? `Lv.${prog.outputLevel} · ${st.seats}/${st.maxSeats} · ${formatNumber(st.outputGold)}G`
+                                : `${copy.needRankPrefix}${room.unlockRank}`}
                             </small>
                           </div>
                         </div>
@@ -746,22 +953,22 @@ export default function App() {
                           <button
                             type="button"
                             className="action-btn primary compact"
-                            disabled={save.gold < st.upgradeCostGold}
-                            onClick={() => handleUpgradeFacility(fac.id, 'level')}
+                            disabled={save.gold < outBulk.totalCost}
+                            onClick={() => handleBulkUpgradeRoom(room.id, 'outputLevel')}
                           >
-                            {copy.upgradeTuitionBtn} ({formatNumber(st.upgradeCostGold)}G)
+                            {copy.upgradeOutputBtn} +{outBulk.count} ({formatNumber(outBulk.totalCost)}G)
                           </button>
                         ) : (
                           <button
                             type="button"
                             className="action-btn gold compact"
                             disabled={
-                              save.headmasterRank < fac.unlockRank ||
-                              save.gold < fac.unlockCostGold
+                              save.headmasterRank < room.unlockRank ||
+                              save.gold < room.unlockCostGold
                             }
-                            onClick={() => handleUnlockFacility(fac.id)}
+                            onClick={() => handleUnlockRoom(room.id)}
                           >
-                            {copy.unlockFacilityBtn} ({formatNumber(fac.unlockCostGold)}G)
+                            {copy.unlockRoomBtn} ({formatNumber(room.unlockCostGold)}G)
                           </button>
                         )}
                       </div>
@@ -771,29 +978,15 @@ export default function App() {
               </div>
             )}
 
-            {/* 2. Cat Snack Bar Side-Business */}
+            {/* 2. Cat Snack Bar */}
             {activeTab === 'snackbar' && (
               <div className="drawer-grid-wrap">
-                {!save.facilities.snackbar.unlocked ? (
-                  <div className="empty-banner">
-                    <p>🍜 {copy.snackBarLockedHint}</p>
-                    <button
-                      type="button"
-                      className="action-btn gold"
-                      disabled={save.gold < FACILITY_MAP.snackbar.unlockCostGold}
-                      onClick={() => handleUnlockFacility('snackbar')}
-                    >
-                      {copy.unlockFacilityBtn} ({formatNumber(FACILITY_MAP.snackbar.unlockCostGold)}G)
-                    </button>
-                  </div>
-                ) : (
-                  <div className="snack-summary-bar">
-                    <span>{copy.snackBarTotalRate}</span>
-                    <strong>
-                      +{formatNumber(rates.snackBarGoldPerSec)} G{copy.perSec}
-                    </strong>
-                  </div>
-                )}
+                <div className="snack-summary-bar">
+                  <span>🍜 {copy.snackBarTotalRate}</span>
+                  <strong>
+                    +{formatNumber(rates.snackBarGoldPerSec)} G{copy.perSec}
+                  </strong>
+                </div>
 
                 <div className="card-grid">
                   {SNACK_RECIPES.map((rec) => {
@@ -810,7 +1003,7 @@ export default function App() {
                             <h4>{pickText(rec.name, locale)}</h4>
                             <small>
                               {lvl > 0
-                                ? `Lv.${lvl} · +${rev.toFixed(1)}G${copy.perSec}`
+                                ? `Lv.${lvl} · +${formatNumber(rev)}G${copy.perSec}`
                                 : copy.locked}
                             </small>
                           </div>
@@ -818,7 +1011,7 @@ export default function App() {
                         <p className="mgmt-desc">{pickText(rec.description, locale)}</p>
                         <button
                           type="button"
-                          className="action-btn primary compact"
+                          className="action-btn gold compact"
                           disabled={save.gold < cost}
                           onClick={() => handleUpgradeRecipe(rec.id)}
                         >
@@ -832,7 +1025,7 @@ export default function App() {
               </div>
             )}
 
-            {/* 3. Faculty Professors */}
+            {/* 3. Faculty Hire, Upgrade & Room Assignment */}
             {activeTab === 'faculty' && (
               <div className="card-grid">
                 {FACULTY_LIST.map((prof) => {
@@ -840,6 +1033,7 @@ export default function App() {
                   const cost = getFacultyUpgradeCost(save, prof.id);
                   const isHire = lvl === 0;
                   const canAfford = isHire ? save.gems >= cost : save.gold >= cost;
+                  const assignedRoom = save.facultyAssignments[prof.id] ?? null;
                   return (
                     <div key={prof.id} className="mgmt-card">
                       <div className="mgmt-card-top">
@@ -855,6 +1049,32 @@ export default function App() {
                         </div>
                       </div>
                       <p className="mgmt-desc">{pickText(prof.description, locale)}</p>
+                      <div className="specialty-pill">
+                        ⭐ {copy.facultySpecialty}: {pickText(ROOM_MAP[prof.specialtyRoom].name, locale)}
+                      </div>
+
+                      {lvl > 0 && (
+                        <label className="assign-select-row">
+                          <span>{copy.facultyAssignLabel}</span>
+                          <select
+                            value={assignedRoom ?? ''}
+                            onChange={(e) =>
+                              handleAssignFaculty(
+                                prof.id,
+                                (e.target.value || null) as RoomId | null
+                              )
+                            }
+                          >
+                            <option value="">{copy.facultyUnassigned}</option>
+                            {ROOMS.filter((r) => save.rooms[r.id].unlocked).map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.icon} {pickText(r.name, locale)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+
                       <button
                         type="button"
                         className={`action-btn ${isHire ? 'gem' : 'primary'} compact`}
@@ -870,7 +1090,7 @@ export default function App() {
               </div>
             )}
 
-            {/* 4. Gemini Cat Student Variant Dex */}
+            {/* 4. Cat Dex */}
             {activeTab === 'catdex' && (
               <div className="card-grid">
                 {CAT_VARIANTS.map((v) => {
@@ -898,7 +1118,7 @@ export default function App() {
                             {v.palette.map((hex) => (
                               <span key={hex} style={{ background: hex }} />
                             ))}
-                            <span className="mult-pill">×{v.tuitionMultiplier.toFixed(2)}</span>
+                            <span className="mult-pill">×{v.outputMultiplier.toFixed(2)}</span>
                           </div>
                         </div>
                       </div>
@@ -917,9 +1137,7 @@ export default function App() {
                           disabled={
                             save.headmasterRank < v.unlockRank || save.gems < v.unlockCostGems
                           }
-                          onClick={() =>
-                            handleUnlockVariant(v.id, v.unlockCostGems, v.unlockRank)
-                          }
+                          onClick={() => handleUnlockVariant(v.id, v.unlockCostGems, v.unlockRank)}
                         >
                           {save.headmasterRank < v.unlockRank
                             ? `${copy.needRankPrefix}${v.unlockRank}`
@@ -932,7 +1150,7 @@ export default function App() {
               </div>
             )}
 
-            {/* 5. Headmaster Quests */}
+            {/* 5. Quests */}
             {activeTab === 'quests' && (
               <div className="quest-list">
                 {ACADEMY_QUESTS.map((q) => {
@@ -948,8 +1166,8 @@ export default function App() {
                           <div style={{ width: `${pct}%` }} />
                         </div>
                         <small>
-                          {formatNumber(Math.min(prog, q.target))} / {formatNumber(q.target)} ·
-                          報酬: +{formatNumber(q.rewardGold)}G, +{q.rewardGems}💎
+                          {formatNumber(Math.min(prog, q.target))} / {formatNumber(q.target)} · +
+                          {formatNumber(q.rewardGold)}G, +{q.rewardGems}💎
                         </small>
                       </div>
                       <button
@@ -969,11 +1187,162 @@ export default function App() {
         </section>
       )}
 
-      {/* Welcome Back Real-World Offline Earnings Modal */}
+      {/* 5-Track Flow Music BGM Player & Audio Settings Modal */}
+      {musicOpen && (
+        <div className="modal-backdrop" data-testid="music-modal">
+          <div className="modal-card music-card">
+            <div className="modal-head">
+              <h2>🎵 {copy.musicTitle}</h2>
+              <button
+                type="button"
+                className="close-x-btn"
+                onClick={() => setMusicOpen(false)}
+                aria-label={copy.closeBtn}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="now-playing-box">
+              <div className="now-playing-label">{copy.nowPlayingLabel}</div>
+              <div className="now-playing-title">
+                {currentTrack ? pickText(currentTrack.title, locale) : '—'}
+              </div>
+              <div className="player-transport">
+                <button
+                  type="button"
+                  className="transport-btn"
+                  onClick={() => {
+                    const idx = academyAudio.stepTrack(-1);
+                    setSave((p) => ({ ...p, audio: { ...p.audio, currentTrackIndex: idx } }));
+                  }}
+                >
+                  <SkipBack size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="transport-btn play"
+                  data-testid="bgm-play-toggle"
+                  onClick={() => academyAudio.togglePlayBgm()}
+                >
+                  {isPlayingBgm ? <Pause size={18} /> : <Play size={18} />}
+                </button>
+                <button
+                  type="button"
+                  className="transport-btn"
+                  onClick={() => {
+                    const idx = academyAudio.stepTrack(1);
+                    setSave((p) => ({ ...p, audio: { ...p.audio, currentTrackIndex: idx } }));
+                  }}
+                >
+                  <SkipForward size={16} />
+                </button>
+              </div>
+            </div>
+
+            <div className="mode-row">
+              <span>{copy.musicModeLabel}</span>
+              <div className="mode-pills">
+                {PLAY_MODES.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={save.audio.playMode === m ? 'is-active' : ''}
+                    data-testid={`bgm-mode-${m}`}
+                    onClick={() => {
+                      academyAudio.setPlayMode(m);
+                      setSave((p) => ({ ...p, audio: { ...p.audio, playMode: m } }));
+                    }}
+                  >
+                    {m === 'order' && <Repeat size={13} />}
+                    {m === 'shuffle' && <Shuffle size={13} />}
+                    {m === 'loop' && <Repeat1 size={13} />}
+                    <span>{copy.musicModes[m]}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="track-list">
+              {tracks.map((tr, idx) => {
+                const active = idx === save.audio.currentTrackIndex % tracks.length;
+                return (
+                  <button
+                    key={tr.id}
+                    type="button"
+                    className={`track-item ${active ? 'is-active' : ''}`}
+                    data-testid={`bgm-track-${idx}`}
+                    onClick={() => {
+                      const nextIdx = academyAudio.loadAndPlayTrack(idx);
+                      setSave((p) => ({
+                        ...p,
+                        audio: { ...p.audio, currentTrackIndex: nextIdx, muted: false },
+                      }));
+                    }}
+                  >
+                    <span className="track-num">0{idx + 1}</span>
+                    <span className="track-name">{pickText(tr.title, locale)}</span>
+                    <small>{pickText(tr.mood, locale)}</small>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="volume-sliders">
+              <label>
+                <span>{copy.bgmVolumeLabel}</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={save.audio.bgmVolume}
+                  onChange={(e) =>
+                    setSave((p) => ({
+                      ...p,
+                      audio: { ...p.audio, bgmVolume: Number(e.target.value) },
+                    }))
+                  }
+                />
+                <strong>{Math.round(save.audio.bgmVolume * 100)}%</strong>
+              </label>
+              <label>
+                <span>{copy.sfxVolumeLabel}</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={save.audio.sfxVolume}
+                  onChange={(e) =>
+                    setSave((p) => ({
+                      ...p,
+                      audio: { ...p.audio, sfxVolume: Number(e.target.value) },
+                    }))
+                  }
+                />
+                <strong>{Math.round(save.audio.sfxVolume * 100)}%</strong>
+              </label>
+              <button
+                type="button"
+                className={`action-btn ${save.audio.muted ? 'danger' : 'secondary'} compact`}
+                onClick={() =>
+                  setSave((p) => ({ ...p, audio: { ...p.audio, muted: !p.audio.muted } }))
+                }
+              >
+                {save.audio.muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                <span>{copy.muteAllLabel}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Welcome Back Offline Earnings Modal */}
       {offlineReport && (
         <div className="modal-backdrop" data-testid="offline-modal">
           <div className="modal-card offline-card">
-            <div className="modal-emoji">🐱🎓✨</div>
+            <div className="modal-emoji">🏰🐱🎓</div>
             <h2>{copy.offlineTitle}</h2>
             <p className="modal-sub">
               {copy.offlineSubPrefix}{' '}
@@ -982,7 +1351,7 @@ export default function App() {
             </p>
             <div className="offline-grid">
               <div>
-                <span>🎓 {copy.offlineGrads}</span>
+                <span>🚀 {copy.offlineGrads}</span>
                 <strong>+{formatNumber(offlineReport.graduatesEarned)}</strong>
               </div>
               <div>
@@ -1036,7 +1405,7 @@ export default function App() {
               {!driveToken ? (
                 <button
                   type="button"
-                  className="action-btn primary full"
+                  className="action-btn gold full"
                   disabled={cloudBusy}
                   onClick={handleGoogleSignIn}
                 >

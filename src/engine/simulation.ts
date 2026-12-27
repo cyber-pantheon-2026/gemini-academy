@@ -1,61 +1,143 @@
 import {
-  ACADEMY_QUESTS,
   CAT_VARIANT_MAP,
-  FACILITIES,
-  FACILITY_MAP,
   FACULTY_MAP,
   HEADMASTER_RANKS,
+  ROOMS,
+  ROOM_MAP,
   SNACK_RECIPES,
   SNACK_RECIPE_MAP,
 } from '../data/academyData';
 import type {
   AcademySave,
+  BuyMode,
   CatVariantId,
   DaylightPhase,
-  FacilityId,
-  FacilityProgress,
   FacultyId,
   Locale,
   OfflineEarningsReport,
   QuestDef,
+  RoomId,
+  RoomProgress,
   SnackRecipeId,
   TimeOfDayMode,
 } from '../types';
 
-export const MAX_OFFLINE_SECONDS = 24 * 60 * 60; // 24 hours cap
-export const MIN_OFFLINE_POPUP_SECONDS = 60; // Show welcome-back modal if >= 60s away
+export const MAX_OFFLINE_SECONDS = 24 * 60 * 60;
+export const MIN_OFFLINE_POPUP_SECONDS = 60;
+
+// Exponential growth rates per upgrade attribute
+export const GROWTH_OUTPUT = 1.20;
+export const GROWTH_SPEED = 1.24;
+export const GROWTH_EXAM = 1.28;
+export const GROWTH_SEAT = 1.68;
+
+export const MILESTONE_LEVELS = [10, 25, 50, 100] as const;
+
+export function getMilestoneMultiplier(level: number): number {
+  let mult = 1;
+  if (level >= 10) mult *= 2;
+  if (level >= 25) mult *= 3;
+  if (level >= 50) mult *= 5;
+  if (level >= 100) mult *= 10;
+  return mult;
+}
+
+export function getNextMilestone(level: number): { target: number; mult: number } | null {
+  if (level < 10) return { target: 10, mult: 2 };
+  if (level < 25) return { target: 25, mult: 3 };
+  if (level < 50) return { target: 50, mult: 5 };
+  if (level < 100) return { target: 100, mult: 10 };
+  return null;
+}
+
+/**
+ * Exact closed-form exponential bulk upgrade calculator for 1x / 10x / MAX.
+ * Cost of upgrading from level L (1-indexed) to L+1 is `baseCost * growth^(L - 1)`.
+ */
+export function computeBulkUpgrade(
+  baseCost: number,
+  growth: number,
+  currentLevel: number,
+  mode: BuyMode,
+  availableGold: number,
+  maxLevel = 999
+): { count: number; totalCost: number } {
+  const safeLevel = Math.max(1, currentLevel);
+  const remainingCap = Math.max(0, maxLevel - safeLevel);
+  if (remainingCap <= 0) return { count: 0, totalCost: 0 };
+
+  const firstCost = baseCost * Math.pow(growth, safeLevel - 1);
+
+  if (mode === '1x') {
+    return { count: 1, totalCost: Math.round(firstCost) };
+  }
+
+  if (mode === '10x') {
+    const n = Math.min(10, remainingCap);
+    const total = firstCost * ((Math.pow(growth, n) - 1) / (growth - 1));
+    return { count: n, totalCost: Math.round(total) };
+  }
+
+  // MAX mode: solve firstCost * (growth^n - 1) / (growth - 1) <= availableGold
+  if (availableGold < firstCost) {
+    return { count: 1, totalCost: Math.round(firstCost) };
+  }
+  const rawMax = Math.floor(
+    Math.log((availableGold * (growth - 1)) / firstCost + 1) / Math.log(growth)
+  );
+  const n = Math.max(1, Math.min(remainingCap, rawMax));
+  const total = firstCost * ((Math.pow(growth, n) - 1) / (growth - 1));
+  return { count: n, totalCost: Math.round(total) };
+}
 
 export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'): AcademySave {
-  const facilities = {} as Record<FacilityId, FacilityProgress>;
-  for (const fac of FACILITIES) {
-    const startUnlocked = fac.unlockCostGold === 0;
-    facilities[fac.id] = {
-      unlocked: startUnlocked,
-      level: startUnlocked ? 1 : 0,
-      seatLevel: startUnlocked ? 1 : 0,
-      speedLevel: startUnlocked ? 1 : 0,
+  const rooms = {} as Record<RoomId, RoomProgress>;
+  for (const r of ROOMS) {
+    const unlocked = r.unlockCostGold === 0;
+    rooms[r.id] = {
+      unlocked,
+      outputLevel: unlocked ? 1 : 0,
+      seatLevel: unlocked ? 1 : 0,
+      speedLevel: unlocked ? 1 : 0,
+      examLevel: unlocked ? 1 : 0,
     };
   }
 
   return {
-    version: 1,
+    version: 2,
     locale,
     createdAt: nowMs,
     updatedAt: nowMs,
     lastSavedAt: nowMs,
-    gold: 180,
-    gems: 12,
-    totalGoldEarned: 180,
+    gold: 260,
+    gems: 14,
+    reputation: 0,
+    totalGoldEarned: 260,
     totalGraduates: 0,
+    totalExamsPassed: 0,
+    totalExamsFailed: 0,
     headmasterRank: 1,
+    buyMode: '1x',
     timeMode: 'auto',
-    soundEnabled: true,
-    facilities,
+    audio: {
+      bgmVolume: 0.45,
+      sfxVolume: 0.65,
+      muted: false,
+      playMode: 'order',
+      currentTrackIndex: 0,
+    },
+    rooms,
     faculty: {
       claude: 0,
       chatgpt: 0,
       grok: 0,
       deepseek: 0,
+    },
+    facultyAssignments: {
+      claude: null,
+      chatgpt: null,
+      grok: null,
+      deepseek: null,
     },
     recipes: {
       starlight_ramen: 1,
@@ -78,100 +160,137 @@ export function resolveDaylightPhase(nowDate: Date, mode: TimeOfDayMode): Daylig
   return 'night';
 }
 
-export function getFacultyMultiplier(
-  save: AcademySave,
-  kind: 'teach_speed' | 'tuition' | 'snack_revenue' | 'gem_chance'
-): number {
-  let bonus = 0;
-  for (const id of Object.keys(save.faculty) as FacultyId[]) {
-    const lvl = save.faculty[id] || 0;
-    if (lvl <= 0) continue;
-    const def = FACULTY_MAP[id];
-    if (def.bonusKind === kind) {
-      bonus += lvl * def.bonusPerLevel;
+export function getAssignedFacultyForRoom(save: AcademySave, roomId: RoomId): FacultyId | null {
+  for (const id of Object.keys(save.facultyAssignments) as FacultyId[]) {
+    if ((save.faculty[id] || 0) > 0 && save.facultyAssignments[id] === roomId) {
+      return id;
     }
   }
-  return kind === 'gem_chance' ? bonus : 1 + bonus;
+  return null;
 }
 
-export function getHeadmasterTuitionMultiplier(save: AcademySave): number {
+export function getHeadmasterOutputMultiplier(save: AcademySave): number {
   const rankDef =
     HEADMASTER_RANKS.find((r) => r.rank === save.headmasterRank) ?? HEADMASTER_RANKS[0];
-  return 1 + rankDef.tuitionBonusPct / 100;
+  return 1 + rankDef.outputBonusPct / 100;
 }
 
-export function getAverageVariantMultiplier(save: AcademySave): number {
+export function getAverageVariantOutputMultiplier(save: AcademySave): number {
   const list = save.unlockedVariants.length > 0 ? save.unlockedVariants : (['starlight'] as CatVariantId[]);
-  const sum = list.reduce((acc, id) => acc + (CAT_VARIANT_MAP[id]?.tuitionMultiplier ?? 1), 0);
+  const sum = list.reduce((acc, id) => acc + (CAT_VARIANT_MAP[id]?.outputMultiplier ?? 1), 0);
   return sum / list.length;
 }
 
-export interface ComputedFacilityStats {
+export interface ComputedRoomStats {
   seats: number;
+  maxSeats: number;
   durationSec: number;
-  tuitionGold: number;
-  upgradeCostGold: number;
-  seatUpgradeCostGold: number;
-  speedUpgradeCostGold: number;
-  queueCapacity: number;
+  outputGold: number;
+  examPassContribution: number;
+  milestoneMult: number;
+  assignedFaculty: FacultyId | null;
 }
 
-export function getFacilityStats(save: AcademySave, id: FacilityId): ComputedFacilityStats {
-  const def = FACILITY_MAP[id];
-  const prog = save.facilities[id];
-  const lvl = Math.max(1, prog.level || 1);
+export function getRoomStats(save: AcademySave, id: RoomId): ComputedRoomStats {
+  const def = ROOM_MAP[id];
+  const prog = save.rooms[id];
+  const outLvl = Math.max(1, prog.outputLevel || 1);
   const seatLvl = Math.max(1, prog.seatLevel || 1);
-  const speedLvl = Math.max(1, prog.speedLevel || 1);
+  const spdLvl = Math.max(1, prog.speedLevel || 1);
+  const examLvl = Math.max(1, prog.examLevel || 1);
 
-  const teachSpeedMult = getFacultyMultiplier(save, 'teach_speed');
-  const tuitionMult =
-    getFacultyMultiplier(save, 'tuition') *
-    getHeadmasterTuitionMultiplier(save) *
-    getAverageVariantMultiplier(save);
+  const assignedFaculty = getAssignedFacultyForRoom(save, id);
+  let facSpeedMult = 1;
+  let facOutputMult = 1;
+  let facExamBonus = 0;
 
-  const seats = def.baseSeats + (seatLvl - 1);
-  const speedFactor = (1 + (speedLvl - 1) * 0.16) * teachSpeedMult;
-  const durationSec = Math.max(1.2, def.baseDurationSec / speedFactor);
-  const tuitionGold = Math.round(def.baseTuitionGold * Math.pow(1.26, lvl - 1) * tuitionMult);
+  if (assignedFaculty) {
+    const fDef = FACULTY_MAP[assignedFaculty];
+    const fLvl = save.faculty[assignedFaculty] || 1;
+    const specialtyMult = fDef.specialtyRoom === id ? 1.5 : 1.0;
+    facSpeedMult += fLvl * fDef.speedBonusPerLevel * specialtyMult;
+    facOutputMult += fLvl * fDef.outputBonusPerLevel * specialtyMult;
+    facExamBonus += fLvl * fDef.examBonusPerLevel * specialtyMult;
+  }
 
-  const upgradeCostGold = Math.round(def.baseUpgradeCost * Math.pow(1.48, lvl - 1));
-  const seatUpgradeCostGold = Math.round(def.baseUpgradeCost * 1.35 * Math.pow(1.68, seatLvl - 1));
-  const speedUpgradeCostGold = Math.round(def.baseUpgradeCost * 1.15 * Math.pow(1.52, speedLvl - 1));
+  const seats = Math.min(def.maxSeats, def.baseSeats + (seatLvl - 1));
+  const speedFactor = (1 + (spdLvl - 1) * 0.14) * facSpeedMult;
+  const durationSec = Math.max(1.1, def.baseDurationSec / speedFactor);
+
+  const milestoneMult = getMilestoneMultiplier(outLvl);
+  const outputGold = Math.round(
+    def.baseOutputGold *
+      Math.pow(1.18, outLvl - 1) *
+      milestoneMult *
+      facOutputMult *
+      getHeadmasterOutputMultiplier(save) *
+      getAverageVariantOutputMultiplier(save)
+  );
+
+  const examPassContribution =
+    def.baseExamBonus + (examLvl - 1) * 0.025 + facExamBonus;
 
   return {
     seats,
+    maxSeats: def.maxSeats,
     durationSec,
-    tuitionGold,
-    upgradeCostGold,
-    seatUpgradeCostGold,
-    speedUpgradeCostGold,
-    queueCapacity: seats + 4,
+    outputGold,
+    examPassContribution,
+    milestoneMult,
+    assignedFaculty,
   };
+}
+
+/**
+ * Computes the Benchmark Exam pass probability (0.35 .. 0.98) for a student variant.
+ */
+export function getExamPassRate(save: AcademySave, variantId?: CatVariantId): number {
+  let pass = 0.42; // Base starting pass rate so early exams feel tense & meaningful!
+  const examStats = getRoomStats(save, 'exam');
+  pass += examStats.examPassContribution;
+
+  // Unlocked training rooms & RLHF alignment lab boost exam pass rate
+  for (const r of ROOMS) {
+    if (r.kind === 'training' && save.rooms[r.id].unlocked) {
+      pass += getRoomStats(save, r.id).examPassContribution * 0.45;
+    }
+  }
+
+  if (save.headmasterRank >= 3) pass += 0.05;
+  if (variantId && CAT_VARIANT_MAP[variantId]) {
+    pass += CAT_VARIANT_MAP[variantId].examAptitudeBonus;
+  }
+
+  return Math.max(0.35, Math.min(0.98, pass));
 }
 
 export function getRecipeRevenuePerSec(save: AcademySave, id: SnackRecipeId): number {
   const lvl = save.recipes[id] || 0;
-  if (lvl <= 0) return 0;
+  if (lvl <= 0 || !save.rooms.lounge.unlocked) return 0;
   const def = SNACK_RECIPE_MAP[id];
-  const snackBarUnlocked = save.facilities.snackbar.unlocked;
-  if (!snackBarUnlocked) return 0;
-  const snackLevelMult = 1 + Math.max(0, save.facilities.snackbar.level - 1) * 0.22;
-  const chefMult = getFacultyMultiplier(save, 'snack_revenue');
-  return def.baseRevenuePerSec * Math.pow(1.32, lvl - 1) * snackLevelMult * chefMult;
+  const loungeMult = 1 + Math.max(0, save.rooms.lounge.outputLevel - 1) * 0.18;
+  const assignedLounge = getAssignedFacultyForRoom(save, 'lounge');
+  const grokMult =
+    assignedLounge === 'grok'
+      ? 1 + (save.faculty.grok || 1) * 0.3
+      : assignedLounge
+        ? 1 + (save.faculty[assignedLounge] || 1) * 0.12
+        : 1;
+  return def.baseRevenuePerSec * Math.pow(1.25, lvl - 1) * loungeMult * grokMult;
 }
 
 export function getRecipeUpgradeCost(save: AcademySave, id: SnackRecipeId): number {
   const def = SNACK_RECIPE_MAP[id];
   const lvl = save.recipes[id] || 0;
   if (lvl <= 0) return def.unlockCostGold;
-  return Math.round(def.baseUpgradeCost * Math.pow(1.52, lvl - 1));
+  return Math.round(def.baseUpgradeCost * Math.pow(1.32, lvl - 1));
 }
 
 export function getFacultyUpgradeCost(save: AcademySave, id: FacultyId): number {
   const def = FACULTY_MAP[id];
   const lvl = save.faculty[id] || 0;
   if (lvl <= 0) return def.hireCostGems;
-  return Math.round(def.baseUpgradeCostGold * Math.pow(1.62, lvl - 1));
+  return Math.round(def.baseUpgradeCostGold * Math.pow(1.48, lvl - 1));
 }
 
 export interface EconomyRates {
@@ -180,47 +299,50 @@ export interface EconomyRates {
   tuitionGoldPerSec: number;
   snackBarGoldPerSec: number;
   totalGoldPerSec: number;
+  avgExamPassRate: number;
   gemChancePerGraduate: number;
-  gemsPerHour: number;
 }
 
 export function getEconomyRates(save: AcademySave): EconomyRates {
-  const gateStats = getFacilityStats(save, 'gate');
-  const arrivalRatePerSec = gateStats.seats / (gateStats.durationSec * 2.2);
+  const admStats = getRoomStats(save, 'admissions');
+  const arrivalRate = admStats.seats / (admStats.durationSec * 2.0);
 
-  let classroomThroughput = 0;
-  let weightedTuitionSum = 0;
-
-  for (const fac of FACILITIES) {
-    if (fac.kind !== 'classroom') continue;
-    if (!save.facilities[fac.id].unlocked) continue;
-    const st = getFacilityStats(save, fac.id);
+  let trainingRate = 0;
+  let weightedTrainingGold = 0;
+  for (const r of ROOMS) {
+    if (r.kind !== 'training' || !save.rooms[r.id].unlocked) continue;
+    const st = getRoomStats(save, r.id);
     const rate = st.seats / st.durationSec;
-    classroomThroughput += rate;
-    weightedTuitionSum += rate * st.tuitionGold;
+    trainingRate += rate;
+    weightedTrainingGold += rate * st.outputGold;
   }
 
-  const effectiveClassRate = Math.min(arrivalRatePerSec * 1.35, classroomThroughput);
-  const avgClassTuition = classroomThroughput > 0 ? weightedTuitionSum / classroomThroughput : 0;
+  const effectiveTrainRate = Math.min(arrivalRate * 1.4, trainingRate);
+  const avgTrainGold = trainingRate > 0 ? weightedTrainingGold / trainingRate : 0;
 
-  const archStats = getFacilityStats(save, 'arch');
-  const dormBonus = save.facilities.dorm.unlocked
-    ? getFacilityStats(save, 'dorm').tuitionGold * 0.45
-    : 0;
+  const avgExamPassRate = getExamPassRate(save);
+  const examStats = getRoomStats(save, 'exam');
+  const prodStats = getRoomStats(save, 'production');
 
-  const graduatesPerSec = Math.max(0.03, effectiveClassRate * 0.42);
+  const graduatesPerSec = Math.max(
+    0.04,
+    Math.min(effectiveTrainRate, examStats.seats / examStats.durationSec) *
+      avgExamPassRate *
+      0.55
+  );
+
   const tuitionGoldPerSec =
-    effectiveClassRate * avgClassTuition + graduatesPerSec * (archStats.tuitionGold + dormBonus);
+    effectiveTrainRate * avgTrainGold +
+    graduatesPerSec * (prodStats.outputGold + examStats.outputGold);
 
   let snackBarGoldPerSec = 0;
   for (const rec of SNACK_RECIPES) {
     snackBarGoldPerSec += getRecipeRevenuePerSec(save, rec.id);
   }
 
-  const gemChancePerGraduate = Math.min(
-    0.75,
-    0.18 + getFacultyMultiplier(save, 'gem_chance')
-  );
+  const deepseekBonus =
+    (save.faculty.deepseek || 0) > 0 ? (save.faculty.deepseek || 0) * 0.05 : 0;
+  const gemChancePerGraduate = Math.min(0.8, 0.22 + deepseekBonus);
 
   return {
     graduatesPerSec,
@@ -228,15 +350,11 @@ export function getEconomyRates(save: AcademySave): EconomyRates {
     tuitionGoldPerSec,
     snackBarGoldPerSec,
     totalGoldPerSec: tuitionGoldPerSec + snackBarGoldPerSec,
+    avgExamPassRate,
     gemChancePerGraduate,
-    gemsPerHour: graduatesPerSec * 3600 * gemChancePerGraduate,
   };
 }
 
-/**
- * Computes real-world offline idle earnings strictly using Date.now() delta,
- * capped at MAX_OFFLINE_SECONDS (24 hours).
- */
 export function computeOfflineEarnings(
   save: AcademySave,
   nowMs = Date.now()
@@ -259,7 +377,6 @@ export function computeOfflineEarnings(
   }
 
   const rates = getEconomyRates(save);
-  // Offline efficiency: 85% of live campus throughput for balanced tycoon progression
   const offlineFactor = 0.85;
   const graduatesEarned = Math.floor(rates.graduatesPerSec * effectiveSeconds * offlineFactor);
   const tuitionGold = Math.round(rates.tuitionGoldPerSec * effectiveSeconds * offlineFactor);
@@ -296,8 +413,10 @@ export function applyOfflineEarnings(
     ...save,
     gold: save.gold + report.totalGold,
     gems: save.gems + report.gemsEarned,
+    reputation: save.reputation + report.graduatesEarned * 2,
     totalGoldEarned: save.totalGoldEarned + report.totalGold,
     totalGraduates: save.totalGraduates + report.graduatesEarned,
+    totalExamsPassed: save.totalExamsPassed + report.graduatesEarned,
     variantGraduates: nextVariantGrads,
     lastSavedAt: nowMs,
     updatedAt: nowMs,
@@ -308,10 +427,12 @@ export function getQuestProgressValue(save: AcademySave, quest: QuestDef): numbe
   switch (quest.metric) {
     case 'graduates':
       return save.totalGraduates;
+    case 'exams_passed':
+      return save.totalExamsPassed;
     case 'gold_earned':
       return Math.floor(save.totalGoldEarned);
-    case 'facilities_unlocked':
-      return Object.values(save.facilities).filter((f) => f.unlocked).length;
+    case 'rooms_unlocked':
+      return Object.values(save.rooms).filter((r) => r.unlocked).length;
     case 'recipes_level':
       return Object.values(save.recipes).reduce((acc, lvl) => acc + lvl, 0);
     case 'variants_unlocked':
@@ -323,10 +444,18 @@ export function getNextHeadmasterRank(save: AcademySave) {
   return HEADMASTER_RANKS.find((r) => r.rank === save.headmasterRank + 1) ?? null;
 }
 
+/**
+ * Formats large exponential tycoon numbers cleanly across K / M / B / T / Qa / Qi.
+ */
 export function formatNumber(n: number): string {
   if (!Number.isFinite(n)) return '0';
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 10_000) return `${(n / 1_000).toFixed(1)}K`;
+  const abs = Math.abs(n);
+  if (abs >= 1e18) return `${(n / 1e18).toFixed(2)}Qi`;
+  if (abs >= 1e15) return `${(n / 1e15).toFixed(2)}Qa`;
+  if (abs >= 1e12) return `${(n / 1e12).toFixed(2)}T`;
+  if (abs >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+  if (abs >= 1e4) return `${(n / 1e3).toFixed(1)}K`;
   return Math.floor(n).toLocaleString();
 }
 

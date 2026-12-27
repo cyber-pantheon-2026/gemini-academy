@@ -1,4 +1,4 @@
-import type { DaylightPhase, Locale, LocalizedText } from './types';
+import type { BgmPlayMode, DaylightPhase, Locale, LocalizedText } from './types';
 
 export function pickText(text: LocalizedText, locale: Locale): string {
   return text[locale] || text['zh-TW'];
@@ -6,10 +6,10 @@ export function pickText(text: LocalizedText, locale: Locale): string {
 
 export interface UiCopy {
   title: string;
-  subtitle: string;
   goldLabel: string;
   gemsLabel: string;
   gradLabel: string;
+  examRateLabel: string;
   perSec: string;
   perMin: string;
   rankPrefix: string;
@@ -18,31 +18,34 @@ export interface UiCopy {
   tabFaculty: string;
   tabCatDex: string;
   tabQuests: string;
+  musicBtn: string;
   cloudBtn: string;
-  soundOn: string;
-  soundOff: string;
   timeAuto: string;
   timePhases: Record<DaylightPhase, string>;
   campusHint: string;
   queueCongested: string;
   locked: string;
   unlocked: string;
-  levelPrefix: string;
   seatsLabel: string;
   speedLabel: string;
-  tuitionLabel: string;
-  upgradeTuitionBtn: string;
+  outputLabel: string;
+  examBonusLabel: string;
+  milestoneNext: string;
+  upgradeOutputBtn: string;
   upgradeSeatBtn: string;
   upgradeSpeedBtn: string;
-  unlockFacilityBtn: string;
+  upgradeExamBtn: string;
+  maxSeatsReached: string;
+  unlockRoomBtn: string;
   needRankPrefix: string;
-  snackBarLockedHint: string;
   snackBarTotalRate: string;
   recipeUnlockBtn: string;
   recipeUpgradeBtn: string;
   facultyHireBtn: string;
   facultyUpgradeBtn: string;
-  facultyHired: string;
+  facultyAssignLabel: string;
+  facultyUnassigned: string;
+  facultySpecialty: string;
   variantUnlockBtn: string;
   variantFounding: string;
   variantRare: string;
@@ -60,6 +63,13 @@ export interface UiCopy {
   offlineSnack: string;
   offlineGems: string;
   offlineClaimBtn: string;
+  musicTitle: string;
+  musicModeLabel: string;
+  musicModes: Record<BgmPlayMode, string>;
+  bgmVolumeLabel: string;
+  sfxVolumeLabel: string;
+  muteAllLabel: string;
+  nowPlayingLabel: string;
   cloudTitle: string;
   cloudDesc: string;
   cloudSignIn: string;
@@ -81,60 +91,70 @@ export interface UiCopy {
 export const UI_COPY: Record<Locale, UiCopy> = {
   'zh-TW': {
     title: '哈基米魔法學院',
-    subtitle: '星界貓咪魔法大亨',
     goldLabel: '星光金幣',
     gemsLabel: '星光寶石',
-    gradLabel: '累計畢業生',
+    gradLabel: '上線畢業生',
+    examRateLabel: '評測通過率',
     perSec: '/秒',
     perMin: '/分',
     rankPrefix: '校長階級',
-    tabCampus: '校園建築',
+    tabCampus: '魔法校園',
     tabSnackBar: '魔法食堂',
-    tabFaculty: '導師團隊',
+    tabFaculty: '導師進駐',
     tabCatDex: '貓咪圖鑑',
     tabQuests: '校長任務',
+    musicBtn: '音樂設定',
     cloudBtn: '雲端存檔',
-    soundOn: '音效開',
-    soundOff: '靜音',
     timeAuto: '即時天色',
     timePhases: { dawn: '晨曦', day: '白晝', dusk: '黃昏', night: '星空' },
-    campusHint: '拖曳移動校園・點擊建築直接升級・滾輪縮放',
-    queueCongested: '排隊爆滿！建議升級座位或速度',
+    campusHint: '拖曳漫遊中世紀校園・點擊房間開升級抽屜・滾輪縮放',
+    queueCongested: '教室排隊爆滿！快升級座位或加速',
     locked: '未解鎖',
     unlocked: '營運中',
-    levelPrefix: 'Lv.',
-    seatsLabel: '容納座位',
-    speedLabel: '授課耗時',
-    tuitionLabel: '單次學費',
-    upgradeTuitionBtn: '升級設施與學費',
-    upgradeSeatBtn: '擴充座位',
-    upgradeSpeedBtn: '加速授課',
-    unlockFacilityBtn: '建造解鎖',
+    seatsLabel: '教室座位／器材',
+    speedLabel: '單次訓練耗時',
+    outputLabel: '單次產出金幣',
+    examBonusLabel: '評測通過率加成',
+    milestoneNext: '下個倍增里程碑',
+    upgradeOutputBtn: '升級產值',
+    upgradeSeatBtn: '擴增座位器材',
+    upgradeSpeedBtn: '加速訓練',
+    upgradeExamBtn: '強化評測品質',
+    maxSeatsReached: '座位器材已滿編',
+    unlockRoomBtn: '建造解鎖房間',
     needRankPrefix: '需校長階級 Lv.',
-    snackBarLockedHint: '請先在校園建造並解鎖「哈基米魔法食堂」即可開啟副業自動出餐！',
-    snackBarTotalRate: '食堂自動營收',
+    snackBarTotalRate: '魔法食堂自動營收',
     recipeUnlockBtn: '研發食譜',
     recipeUpgradeBtn: '升級食譜',
     facultyHireBtn: '聘請導師',
     facultyUpgradeBtn: '進修升級',
-    facultyHired: '已任職',
+    facultyAssignLabel: '派駐教室',
+    facultyUnassigned: '暫未指派房間',
+    facultySpecialty: '專精房間',
     variantUnlockBtn: '解鎖貓咪花色',
     variantFounding: '創始學院',
     variantRare: '稀有元素種',
-    variantGrads: '畢業人數',
+    variantGrads: '上線人數',
     promoteTitle: '校長聲望升階',
     promoteBtn: '晉升階級',
-    maxRankReached: '已達最高傳奇校長階級！',
+    maxRankReached: '已達最高傳奇大魔導校長！',
     questClaimBtn: '領取獎勵',
     questClaimed: '已領取',
     offlineTitle: '歡迎回來，校長！',
     offlineSubPrefix: '您離開了',
     offlineCappedNote: '（已達 24 小時離線掛機上限）',
-    offlineGrads: '離線畢業貓咪',
-    offlineTuition: '學院學費收益',
+    offlineGrads: '離線上線畢業生',
+    offlineTuition: '學院訓練與上線收益',
     offlineSnack: '魔法食堂營收',
     offlineGems: '星光寶石結晶',
     offlineClaimBtn: '開心收下全部收益',
+    musicTitle: '中世紀魔法音樂盒',
+    musicModeLabel: '播放模式',
+    musicModes: { order: '順序輪播', shuffle: '隨機輪播', loop: '單曲循環' },
+    bgmVolumeLabel: 'BGM 音樂音量',
+    sfxVolumeLabel: 'SFX 音效音量',
+    muteAllLabel: '全部靜音',
+    nowPlayingLabel: '目前曲目',
     cloudTitle: 'Google Drive 雲端存檔',
     cloudDesc: '安全同步至您個人的 Google Drive 專屬應用資料夾，並與本機自動雙重備份。',
     cloudSignIn: '登入 Google 帳號',
@@ -154,10 +174,10 @@ export const UI_COPY: Record<Locale, UiCopy> = {
   },
   en: {
     title: 'Gemini Magic Academy',
-    subtitle: 'Cute Cat Wizard Tycoon',
     goldLabel: 'Star Gold',
     gemsLabel: 'Star Gems',
-    gradLabel: 'Graduates',
+    gradLabel: 'Production Grads',
+    examRateLabel: 'Exam Pass',
     perSec: '/s',
     perMin: '/min',
     rankPrefix: 'Headmaster',
@@ -166,48 +186,58 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     tabFaculty: 'Faculty',
     tabCatDex: 'Cat Dex',
     tabQuests: 'Quests',
-    cloudBtn: 'Cloud Save',
-    soundOn: 'Sound On',
-    soundOff: 'Muted',
+    musicBtn: 'Music',
+    cloudBtn: 'Cloud',
     timeAuto: 'Live Sky',
     timePhases: { dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Starry' },
-    campusHint: 'Drag to pan campus · Click buildings to upgrade · Scroll to zoom',
-    queueCongested: 'Queue crowded! Upgrade seats or speed',
+    campusHint: 'Drag to pan cutaway campus · Click rooms to upgrade · Scroll to zoom',
+    queueCongested: 'Room queue crowded! Upgrade seats or speed',
     locked: 'Locked',
     unlocked: 'Active',
-    levelPrefix: 'Lv.',
-    seatsLabel: 'Seats',
-    speedLabel: 'Class Time',
-    tuitionLabel: 'Tuition',
-    upgradeTuitionBtn: 'Upgrade Tuition',
-    upgradeSeatBtn: 'Add Seat',
+    seatsLabel: 'Seats / Stations',
+    speedLabel: 'Training Time',
+    outputLabel: 'Gold Yield',
+    examBonusLabel: 'Exam Pass Bonus',
+    milestoneNext: 'Next Milestone',
+    upgradeOutputBtn: 'Upgrade Output',
+    upgradeSeatBtn: 'Add Station',
     upgradeSpeedBtn: 'Boost Speed',
-    unlockFacilityBtn: 'Build & Unlock',
+    upgradeExamBtn: 'Boost Exam Pass',
+    maxSeatsReached: 'Max Stations Built',
+    unlockRoomBtn: 'Build & Unlock Room',
     needRankPrefix: 'Requires Headmaster Lv.',
-    snackBarLockedHint: 'Build the Gemini Cat Snack Bar on campus first to start serving dishes!',
-    snackBarTotalRate: 'Auto Snack Revenue',
+    snackBarTotalRate: 'Auto Snack Bar Income',
     recipeUnlockBtn: 'Unlock Recipe',
     recipeUpgradeBtn: 'Upgrade Recipe',
     facultyHireBtn: 'Hire Professor',
     facultyUpgradeBtn: 'Train Professor',
-    facultyHired: 'On Staff',
-    variantUnlockBtn: 'Unlock Cat Variant',
+    facultyAssignLabel: 'Assigned Room',
+    facultyUnassigned: 'Unassigned',
+    facultySpecialty: 'Specialty',
+    variantUnlockBtn: 'Unlock Variant',
     variantFounding: 'Founding House',
-    variantRare: 'Rare Variant',
-    variantGrads: 'Graduates',
+    variantRare: 'Rare Element',
+    variantGrads: 'Deployed',
     promoteTitle: 'Headmaster Prestige',
     promoteBtn: 'Promote Rank',
-    maxRankReached: 'Maximum Grand Arch-Headmaster Rank Reached!',
-    questClaimBtn: 'Claim Reward',
+    maxRankReached: 'Grand Arch-Headmaster Rank Reached!',
+    questClaimBtn: 'Claim',
     questClaimed: 'Claimed',
     offlineTitle: 'Welcome Back, Headmaster!',
     offlineSubPrefix: 'You were away for',
     offlineCappedNote: '(24-hour offline cap reached)',
-    offlineGrads: 'Offline Graduates',
-    offlineTuition: 'Campus Tuition',
-    offlineSnack: 'Snack Bar Income',
+    offlineGrads: 'Offline Deployments',
+    offlineTuition: 'Training & Prod Gold',
+    offlineSnack: 'Snack Bar Revenue',
     offlineGems: 'Star Gems Earned',
     offlineClaimBtn: 'Collect All Earnings',
+    musicTitle: 'Arcane Jukebox & Audio',
+    musicModeLabel: 'Play Mode',
+    musicModes: { order: 'Sequential', shuffle: 'Shuffle', loop: 'Loop One' },
+    bgmVolumeLabel: 'BGM Volume',
+    sfxVolumeLabel: 'SFX Volume',
+    muteAllLabel: 'Mute All Audio',
+    nowPlayingLabel: 'Now Playing',
     cloudTitle: 'Google Drive Cloud Sync',
     cloudDesc: 'Sync securely to your private Google Drive appDataFolder with local backup.',
     cloudSignIn: 'Sign in with Google',
@@ -227,60 +257,70 @@ export const UI_COPY: Record<Locale, UiCopy> = {
   },
   ja: {
     title: 'ハジミ魔法学院',
-    subtitle: '星界キャット魔法タイクーン',
     goldLabel: '星光ゴールド',
     gemsLabel: '星光宝石',
-    gradLabel: '累計卒業生',
+    gradLabel: '本番デプロイ数',
+    examRateLabel: '試験合格率',
     perSec: '/秒',
     perMin: '/分',
     rankPrefix: '校長ランク',
     tabCampus: '学園施設',
     tabSnackBar: '魔法食堂',
-    tabFaculty: '講師陣',
+    tabFaculty: '講師配属',
     tabCatDex: '猫図鑑',
     tabQuests: '校長目標',
-    cloudBtn: 'クラウド保存',
-    soundOn: '音声オン',
-    soundOff: 'ミュート',
+    musicBtn: '音楽設定',
+    cloudBtn: 'クラウド',
     timeAuto: '実時間空',
     timePhases: { dawn: '朝焼け', day: '青空', dusk: '夕暮れ', night: '星空' },
-    campusHint: 'ドラッグで移動・施設クリックで強化・ホイールで拡大縮小',
+    campusHint: 'ドラッグで移動・部屋クリックで強化・ホイールで拡大縮小',
     queueCongested: '行列混雑中！座席や速度を強化しよう',
     locked: '未解放',
     unlocked: '稼働中',
-    levelPrefix: 'Lv.',
-    seatsLabel: '座席数',
-    speedLabel: '授業時間',
-    tuitionLabel: '授業料',
-    upgradeTuitionBtn: '授業料を強化',
-    upgradeSeatBtn: '座席を増設',
-    upgradeSpeedBtn: '授業を高速化',
-    unlockFacilityBtn: '建設して解放',
+    seatsLabel: '座席・機材数',
+    speedLabel: '訓練時間',
+    outputLabel: '産出ゴールド',
+    examBonusLabel: '試験合格ボーナス',
+    milestoneNext: '次の倍増マイルストーン',
+    upgradeOutputBtn: '産出を強化',
+    upgradeSeatBtn: '座席・機材を増設',
+    upgradeSpeedBtn: '訓練を高速化',
+    upgradeExamBtn: '合格率を強化',
+    maxSeatsReached: '座席・機材MAX',
+    unlockRoomBtn: '部屋を建設解放',
     needRankPrefix: '校長ランク Lv.',
-    snackBarLockedHint: '先に学園マップで「ハジミ魔法食堂」を建設すると自動提供が始まります！',
-    snackBarTotalRate: '食堂自動売上',
+    snackBarTotalRate: '魔法食堂自動売上',
     recipeUnlockBtn: 'レシピ開発',
     recipeUpgradeBtn: 'レシピ強化',
     facultyHireBtn: '講師を雇用',
     facultyUpgradeBtn: '講師を育成',
-    facultyHired: '在籍中',
-    variantUnlockBtn: '猫カラーを解放',
+    facultyAssignLabel: '配属ルーム',
+    facultyUnassigned: '未配属',
+    facultySpecialty: '得意ルーム',
+    variantUnlockBtn: 'カラーを解放',
     variantFounding: '創設寮',
     variantRare: '希少エレメント',
-    variantGrads: '卒業人数',
+    variantGrads: '本番稼働数',
     promoteTitle: '校長ランク昇格',
     promoteBtn: 'ランク昇格',
-    maxRankReached: '最高レジェンド校長ランク達成！',
-    questClaimBtn: '報酬を受け取る',
-    questClaimed: '受取済み',
+    maxRankReached: '最高レジェンド大校長達成！',
+    questClaimBtn: '受取',
+    questClaimed: '受取済',
     offlineTitle: 'おかえりなさい、校長！',
     offlineSubPrefix: '不在時間',
     offlineCappedNote: '（オフライン上限24時間適用）',
-    offlineGrads: 'オフライン卒業生',
-    offlineTuition: '学園授業料',
+    offlineGrads: 'オフライン本番稼働',
+    offlineTuition: '訓練＆本番売上',
     offlineSnack: '魔法食堂売上',
     offlineGems: '星光宝石',
     offlineClaimBtn: 'すべて受け取る',
+    musicTitle: '中世魔法ジュークボックス',
+    musicModeLabel: '再生モード',
+    musicModes: { order: '順番再生', shuffle: 'シャッフル', loop: '1曲リピート' },
+    bgmVolumeLabel: 'BGM 音量',
+    sfxVolumeLabel: 'SFX 効果音音量',
+    muteAllLabel: 'すべてミュート',
+    nowPlayingLabel: '再生中の楽曲',
     cloudTitle: 'Google Drive クラウド同期',
     cloudDesc: '個人の Google Drive 専用フォルダへ安全に同期し、ローカルとも二重保護します。',
     cloudSignIn: 'Google でログイン',

@@ -1,34 +1,47 @@
 import React, { useEffect, useRef } from 'react';
 import {
   CAT_VARIANT_MAP,
-  FACILITIES,
-  FACILITY_MAP,
+  FACULTY_MAP,
+  GRID_H,
+  GRID_W,
+  ROOMS,
+  ROOM_MAP,
 } from '../data/academyData';
-import { getFacilityStats } from '../engine/simulation';
+import { findGridPath, vectorToDir8 } from '../engine/gridPathfinding';
+import {
+  formatNumber,
+  getAssignedFacultyForRoom,
+  getExamPassRate,
+  getRoomStats,
+} from '../engine/simulation';
+import { spriteAnimator } from '../engine/spriteAnimator';
 import { pickText } from '../i18n';
 import type {
   AcademySave,
-  CampusStudentVisual,
   CatVariantId,
   DaylightPhase,
-  FacilityId,
   FloatingPopup,
   Locale,
+  RoomDef,
+  RoomId,
+  StudentAgent,
 } from '../types';
 
 interface CampusCanvasProps {
   save: AcademySave;
   locale: Locale;
   daylight: DaylightPhase;
-  selectedFacilityId: FacilityId | null;
-  onSelectFacility: (id: FacilityId) => void;
-  onStudentGraduated: (variantId: CatVariantId, bonusGold: number, earnedGem: boolean) => void;
+  selectedRoomId: RoomId | null;
+  onSelectRoom: (id: RoomId) => void;
+  onTrainingComplete: (gold: number) => void;
+  onExamResult: (passed: boolean, gold: number) => void;
+  onProductionDeploy: (variantId: CatVariantId, gold: number, earnedGem: boolean) => void;
   onSnackServed: (gold: number) => void;
-  onCongestionChange?: (congestedIds: FacilityId[]) => void;
+  onCongestionChange?: (congestedIds: RoomId[]) => void;
 }
 
-const TILE_W = 112;
-const TILE_H = 56;
+const TILE_W = 54;
+const TILE_H = 27;
 
 function gridToIso(gx: number, gy: number): { x: number; y: number } {
   return {
@@ -37,55 +50,165 @@ function gridToIso(gx: number, gy: number): { x: number; y: number } {
   };
 }
 
-const SKY_THEMES: Record<
-  DaylightPhase,
-  { top: string; bottom: string; lawnA: string; lawnB: string; path: string; starAlpha: number; glow: string }
-> = {
-  dawn: {
-    top: '#3B2667',
-    bottom: '#F9A8D4',
-    lawnA: '#86EFAC',
-    lawnB: '#6EE7B7',
-    path: '#FDE68A',
-    starAlpha: 0.35,
-    glow: 'rgba(253, 224, 71, 0.25)',
-  },
-  day: {
-    top: '#38BDF8',
-    bottom: '#BAE6FD',
-    lawnA: '#86EFAC',
-    lawnB: '#4ADE80',
-    path: '#FEF3C7',
-    starAlpha: 0,
-    glow: 'rgba(255, 255, 255, 0.15)',
-  },
-  dusk: {
-    top: '#312E81',
-    bottom: '#FB923C',
-    lawnA: '#65A30D',
-    lawnB: '#4D7C0F',
-    path: '#FCD34D',
-    starAlpha: 0.45,
-    glow: 'rgba(251, 146, 60, 0.28)',
-  },
-  night: {
-    top: '#0F172A',
-    bottom: '#312E81',
-    lawnA: '#1E3A5F',
-    lawnB: '#1E293B',
-    path: '#475569',
-    starAlpha: 0.95,
-    glow: 'rgba(139, 92, 246, 0.32)',
-  },
+function isoToGrid(wx: number, wy: number): { gx: number; gy: number } {
+  const gx = (wx / (TILE_W / 2) + wy / (TILE_H / 2)) / 2;
+  const gy = (wy / (TILE_H / 2) - wx / (TILE_W / 2)) / 2;
+  return { gx, gy };
+}
+
+const SKY_BACKDROPS: Record<DaylightPhase, { top: string; bottom: string; starAlpha: number }> = {
+  dawn: { top: '#2B194D', bottom: '#C084FC', starAlpha: 0.45 },
+  day: { top: '#1E2A5E', bottom: '#4F46E5', starAlpha: 0.2 },
+  dusk: { top: '#251542', bottom: '#B45309', starAlpha: 0.55 },
+  night: { top: '#0B0A1F', bottom: '#1F1646', starAlpha: 0.95 },
 };
+
+function drawIsoTile(
+  ctx: CanvasRenderingContext2D,
+  gx: number,
+  gy: number,
+  fill: string,
+  stroke?: string
+) {
+  const c = gridToIso(gx, gy);
+  ctx.beginPath();
+  ctx.moveTo(c.x, c.y - TILE_H / 2);
+  ctx.lineTo(c.x + TILE_W / 2, c.y);
+  ctx.lineTo(c.x, c.y + TILE_H / 2);
+  ctx.lineTo(c.x - TILE_W / 2, c.y);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  }
+}
+
+function drawRoomProp(
+  ctx: CanvasRenderingContext2D,
+  room: RoomDef,
+  gx: number,
+  gy: number,
+  nowSec: number
+) {
+  const p = gridToIso(gx, gy);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+
+  switch (room.propKind) {
+    case 'reception': {
+      // Ornate parchment podium
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(-10, -14, 20, 12);
+      ctx.fillStyle = '#FEF3C7';
+      ctx.fillRect(-8, -16, 16, 5);
+      break;
+    }
+    case 'desk': {
+      // Medieval oak desk + glowing grimoire
+      ctx.fillStyle = '#7C2D12';
+      ctx.beginPath();
+      ctx.roundRect(-13, -10, 26, 11, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(-6, -13, 12, 5);
+      break;
+    }
+    case 'astrolabe': {
+      // Levitating golden physics orb
+      const bob = Math.sin(nowSec * 3 + gx) * 2.5;
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, -14 + bob, 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#22D3EE';
+      ctx.beginPath();
+      ctx.arc(0, -14 + bob, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'golem': {
+      // Arcane mini-golem workbench
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-10, -15, 20, 14);
+      ctx.fillStyle = '#F472B6';
+      ctx.beginPath();
+      ctx.arc(-4, -10, 2.2, 0, Math.PI * 2);
+      ctx.arc(4, -10, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'cauldron': {
+      // Bubbling RLHF alignment cauldron
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.arc(0, -6, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#34D399';
+      ctx.beginPath();
+      ctx.ellipse(0, -11, 7, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const bY = ((nowSec * 14 + gx * 3) % 10);
+      ctx.fillStyle = 'rgba(167, 243, 208, 0.85)';
+      ctx.beginPath();
+      ctx.arc(Math.sin(nowSec * 4 + gy) * 3, -13 - bY, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'exam_desk': {
+      // Golden benchmark exam desk with scroll
+      ctx.fillStyle = '#92400E';
+      ctx.fillRect(-12, -10, 24, 10);
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-12, -10, 24, 10);
+      ctx.fillStyle = '#FFFBEB';
+      ctx.fillRect(-7, -12, 14, 5);
+      break;
+    }
+    case 'bed_snack': {
+      // Cozy cat cushion + ramen bowl
+      ctx.fillStyle = '#EA580C';
+      ctx.beginPath();
+      ctx.ellipse(0, -3, 12, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FEF3C7';
+      ctx.beginPath();
+      ctx.ellipse(0, -4, 8, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'portal': {
+      // Swirling golden Production deployment ring
+      const pulse = 1 + Math.sin(nowSec * 4 + gx) * 0.1;
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, -14, 12 * pulse, 17 * pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(168, 85, 247, 0.45)';
+      ctx.fill();
+      break;
+    }
+  }
+  ctx.restore();
+}
 
 export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   save,
   locale,
   daylight,
-  selectedFacilityId,
-  onSelectFacility,
-  onStudentGraduated,
+  selectedRoomId,
+  onSelectRoom,
+  onTrainingComplete,
+  onExamResult,
+  onProductionDeploy,
   onSnackServed,
   onCongestionChange,
 }) => {
@@ -93,22 +216,26 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   const saveRef = useRef(save);
   const localeRef = useRef(locale);
   const daylightRef = useRef(daylight);
-  const selectedRef = useRef(selectedFacilityId);
-  const gradCbRef = useRef(onStudentGraduated);
+  const selectedRef = useRef(selectedRoomId);
+  const trainCbRef = useRef(onTrainingComplete);
+  const examCbRef = useRef(onExamResult);
+  const prodCbRef = useRef(onProductionDeploy);
   const snackCbRef = useRef(onSnackServed);
   const congestionCbRef = useRef(onCongestionChange);
 
   saveRef.current = save;
   localeRef.current = locale;
   daylightRef.current = daylight;
-  selectedRef.current = selectedFacilityId;
-  gradCbRef.current = onStudentGraduated;
+  selectedRef.current = selectedRoomId;
+  trainCbRef.current = onTrainingComplete;
+  examCbRef.current = onExamResult;
+  prodCbRef.current = onProductionDeploy;
   snackCbRef.current = onSnackServed;
   congestionCbRef.current = onCongestionChange;
 
   const camRef = useRef({
     panX: 0,
-    panY: -10,
+    panY: -8,
     zoom: 1,
     dragging: false,
     moved: false,
@@ -116,36 +243,16 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     lastY: 0,
   });
 
-  const spritesRef = useRef<Partial<Record<CatVariantId, HTMLImageElement>>>({});
-  const buildingSpritesRef = useRef<Partial<Record<FacilityId, HTMLImageElement>>>({});
-  const studentsRef = useRef<CampusStudentVisual[]>([]);
+  const studentsRef = useRef<StudentAgent[]>([]);
   const popupsRef = useRef<FloatingPopup[]>([]);
   const nextIdRef = useRef(1);
   const spawnTimerRef = useRef(0);
   const snackTimerRef = useRef(0);
 
-  // Preload Game Artist cat student & building sprites cleanly
   useEffect(() => {
-    for (const id of Object.keys(CAT_VARIANT_MAP) as CatVariantId[]) {
-      const def = CAT_VARIANT_MAP[id];
-      if (!def.spriteUrl) continue;
-      const img = new Image();
-      img.src = def.spriteUrl;
-      img.onload = () => {
-        spritesRef.current[id] = img;
-      };
-    }
-    for (const fac of FACILITIES) {
-      if (!fac.spriteUrl) continue;
-      const img = new Image();
-      img.src = fac.spriteUrl;
-      img.onload = () => {
-        buildingSpritesRef.current[fac.id] = img;
-      };
-    }
+    spriteAnimator.loadAll();
   }, []);
 
-  // Main animation & simulation loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
@@ -155,24 +262,78 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     let rafId = 0;
     let lastTime = performance.now();
 
-    // Seed 4 initial students on campus immediately so the screen feels alive on first frame!
+    const addPopup = (gx: number, gy: number, text: string, color: string) => {
+      popupsRef.current.push({
+        id: nextIdRef.current++,
+        gx,
+        gy,
+        text,
+        color,
+        age: 0,
+      });
+      if (popupsRef.current.length > 32) popupsRef.current.shift();
+    };
+
+    const pickTrainingRoom = (s: AcademySave): RoomId => {
+      const unlocked = ROOMS.filter((r) => r.kind === 'training' && s.rooms[r.id].unlocked);
+      if (unlocked.length === 0) return 'pretraining';
+      let best = unlocked[0];
+      let bestLoad = Infinity;
+      for (const r of unlocked) {
+        const count = studentsRef.current.filter((st) => st.roomId === r.id).length;
+        const cap = getRoomStats(s, r.id).seats;
+        const load = count / Math.max(1, cap);
+        if (load < bestLoad) {
+          bestLoad = load;
+          best = r;
+        }
+      }
+      return best.id;
+    };
+
+    const routeStudentToRoom = (
+      st: StudentAgent,
+      roomId: RoomId,
+      s: AcademySave,
+      nextStage: StudentAgent['stage']
+    ) => {
+      const room = ROOM_MAP[roomId];
+      const stats = getRoomStats(s, roomId);
+      const seatIdx = Math.floor(Math.random() * Math.max(1, stats.seats));
+      const seat = room.seatSlots[seatIdx % room.seatSlots.length];
+      st.roomId = roomId;
+      st.seatIndex = seatIdx;
+      st.path = findGridPath({ gx: st.gx, gy: st.gy }, seat);
+      st.stage = 'walking';
+      st.progress = 0;
+      st.durationSec = stats.durationSec;
+      st.statusBubble = undefined;
+      // Store intended arrival stage on examResult/bubble cleanly via room.kind
+      void nextStage;
+    };
+
+    // Seed 5 initial Gemini cat students walking along the grand corridor on first frame!
     if (studentsRef.current.length === 0) {
-      const initialVariants: CatVariantId[] = ['starlight', 'carbon', 'hydrogen', 'neon'];
-      initialVariants.forEach((v, i) => {
-        const cls = FACILITY_MAP.class_elements;
+      const starters: CatVariantId[] = ['starlight', 'carbon', 'hydrogen', 'neon', 'starlight'];
+      starters.forEach((v, i) => {
+        const startPt = { gx: 2 + i * 2, gy: 8 + (i % 2) };
+        const room = ROOM_MAP.pretraining;
+        const seat = room.seatSlots[i % 2];
         studentsRef.current.push({
           id: nextIdRef.current++,
           variantId: v,
-          gx: 1.5 + i * 0.45,
-          gy: 4.2 - i * 0.4,
-          targetGx: cls.gx + (i - 1.5) * 0.25,
-          targetGy: cls.gy + 0.3,
-          state: 'entering',
-          facilityId: 'class_elements',
+          gx: startPt.gx,
+          gy: startPt.gy,
+          dir: 'E',
+          walkCycle: i * 0.25,
+          path: findGridPath(startPt, seat),
+          roomId: 'pretraining',
+          seatIndex: i % 2,
+          stage: 'walking',
+          completedCourses: 0,
           progress: 0,
           durationSec: 4.5,
           hasWizardHat: false,
-          bobOffset: i * 1.4,
         });
       });
     }
@@ -187,205 +348,187 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     resize();
     window.addEventListener('resize', resize);
 
-    const addPopup = (gx: number, gy: number, text: string, color: string) => {
-      popupsRef.current.push({
-        id: nextIdRef.current++,
-        gx,
-        gy,
-        text,
-        color,
-        age: 0,
-      });
-      if (popupsRef.current.length > 28) popupsRef.current.shift();
-    };
-
-    const pickUnlockedClassroom = (s: AcademySave): FacilityId => {
-      const rooms = FACILITIES.filter(
-        (f) => f.kind === 'classroom' && s.facilities[f.id].unlocked
-      );
-      if (rooms.length === 0) return 'class_elements';
-      // Prefer least-crowded unlocked classroom
-      let best = rooms[0];
-      let bestLoad = Infinity;
-      for (const r of rooms) {
-        const count = studentsRef.current.filter((st) => st.facilityId === r.id).length;
-        const cap = getFacilityStats(s, r.id).seats;
-        const load = count / Math.max(1, cap);
-        if (load < bestLoad) {
-          bestLoad = load;
-          best = r;
-        }
-      }
-      return best.id;
-    };
-
     const tick = (now: number) => {
       const dt = Math.min(0.08, (now - lastTime) / 1000);
       lastTime = now;
+      const nowSec = now / 1000;
       const s = saveRef.current;
       const cam = camRef.current;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
-      const theme = SKY_THEMES[daylightRef.current];
+      const sky = SKY_BACKDROPS[daylightRef.current];
 
-      // 1. Spawn new students at Gate
-      const gateStats = getFacilityStats(s, 'gate');
-      const spawnInterval = Math.max(1.1, gateStats.durationSec * 0.72);
+      // 1. Spawn new Gemini cats at Admissions Hall
+      const admStats = getRoomStats(s, 'admissions');
+      const spawnInterval = Math.max(1.0, admStats.durationSec * 0.72);
       spawnTimerRef.current += dt;
-      const maxVisualStudents = Math.min(24, 6 + Object.values(s.facilities).filter((f) => f.unlocked).length * 2);
+      const unlockedCount = Object.values(s.rooms).filter((r) => r.unlocked).length;
+      const maxAgents = Math.min(28, 8 + unlockedCount * 2);
 
-      if (spawnTimerRef.current >= spawnInterval && studentsRef.current.length < maxVisualStudents) {
+      if (spawnTimerRef.current >= spawnInterval && studentsRef.current.length < maxAgents) {
         spawnTimerRef.current = 0;
         const variants = s.unlockedVariants.length > 0 ? s.unlockedVariants : (['starlight'] as CatVariantId[]);
         const variantId = variants[Math.floor(Math.random() * variants.length)];
-        const targetRoom = pickUnlockedClassroom(s);
-        const roomDef = FACILITY_MAP[targetRoom];
-        const gateDef = FACILITY_MAP.gate;
-        studentsRef.current.push({
+        const adm = ROOM_MAP.admissions;
+        const targetRoom = pickTrainingRoom(s);
+        const startPt = { gx: adm.door.gx, gy: adm.door.gy };
+        const st: StudentAgent = {
           id: nextIdRef.current++,
           variantId,
-          gx: gateDef.gx - 0.3,
-          gy: gateDef.gy + 0.3,
-          targetGx: roomDef.gx + (Math.random() - 0.5) * 0.5,
-          targetGy: roomDef.gy + 0.35 + (Math.random() - 0.5) * 0.35,
-          state: 'entering',
-          facilityId: targetRoom,
+          gx: adm.seatSlots[0].gx,
+          gy: adm.seatSlots[0].gy,
+          dir: 'S',
+          walkCycle: 0,
+          path: [],
+          roomId: targetRoom,
+          seatIndex: 0,
+          stage: 'walking',
+          completedCourses: 0,
           progress: 0,
-          durationSec: getFacilityStats(s, targetRoom).durationSec,
+          durationSec: getRoomStats(s, targetRoom).durationSec,
           hasWizardHat: false,
-          bobOffset: Math.random() * Math.PI * 2,
-        });
+        };
+        st.path = findGridPath(startPt, ROOM_MAP[targetRoom].seatSlots[0]);
+        routeStudentToRoom(st, targetRoom, s, 'training');
+        studentsRef.current.push(st);
       }
 
-      // 2. Snack Bar periodic visual revenue popups
-      if (s.facilities.snackbar.unlocked) {
+      // 2. Snack Bar periodic visual revenue
+      if (s.rooms.lounge.unlocked) {
         snackTimerRef.current += dt;
-        if (snackTimerRef.current >= 2.2) {
+        if (snackTimerRef.current >= 2.6) {
           snackTimerRef.current = 0;
-          const snackStats = getFacilityStats(s, 'snackbar');
-          const earned = Math.max(4, Math.round(snackStats.tuitionGold * 0.45));
+          const loungeStats = getRoomStats(s, 'lounge');
+          const earned = Math.max(6, Math.round(loungeStats.outputGold * 0.5));
           snackCbRef.current(earned);
-          const sb = FACILITY_MAP.snackbar;
-          addPopup(sb.gx, sb.gy - 0.4, `+${earned}G 🍜`, '#FDE047');
+          const lRoom = ROOM_MAP.lounge;
+          addPopup(lRoom.lectern.gx, lRoom.lectern.gy - 2, `+${formatNumber(earned)}G 🍜`, '#FDE047');
         }
       }
 
-      // 3. Update student agents & track queue congestion
-      const studyingCount: Partial<Record<FacilityId, number>> = {};
-      const queuedCount: Partial<Record<FacilityId, number>> = {};
-
+      // 3. Track room occupancy & update all student agents
+      const activeInRoom: Partial<Record<RoomId, number>> = {};
+      const queuedInRoom: Partial<Record<RoomId, number>> = {};
       for (const st of studentsRef.current) {
-        if (st.state === 'studying') {
-          studyingCount[st.facilityId] = (studyingCount[st.facilityId] || 0) + 1;
-        } else if (st.state === 'queuing') {
-          queuedCount[st.facilityId] = (queuedCount[st.facilityId] || 0) + 1;
+        if (st.stage === 'training' || st.stage === 'examining' || st.stage === 'resting' || st.stage === 'deploying') {
+          activeInRoom[st.roomId] = (activeInRoom[st.roomId] || 0) + 1;
+        } else if (st.stage === 'queuing') {
+          queuedInRoom[st.roomId] = (queuedInRoom[st.roomId] || 0) + 1;
         }
       }
 
-      const nextStudents: CampusStudentVisual[] = [];
+      const nextStudents: StudentAgent[] = [];
       for (const st of studentsRef.current) {
-        const dx = st.targetGx - st.gx;
-        const dy = st.targetGy - st.gy;
-        const dist = Math.hypot(dx, dy);
-        const walkSpeed = 1.65;
+        if (st.stage === 'walking' || st.stage === 'leaving') {
+          const wp = st.path[0];
+          if (wp) {
+            const dx = wp.gx - st.gx;
+            const dy = wp.gy - st.gy;
+            const dist = Math.hypot(dx, dy);
+            const speed = 3.2;
+            st.dir = vectorToDir8(dx, dy);
+            st.walkCycle += dt * 2.4;
+            if (dist <= speed * dt) {
+              st.gx = wp.gx;
+              st.gy = wp.gy;
+              st.path.shift();
+            } else {
+              st.gx += (dx / dist) * speed * dt;
+              st.gy += (dy / dist) * speed * dt;
+            }
+            nextStudents.push(st);
+            continue;
+          }
 
-        if (dist > 0.08) {
-          st.gx += (dx / dist) * Math.min(dist, walkSpeed * dt);
-          st.gy += (dy / dist) * Math.min(dist, walkSpeed * dt);
+          // Reached destination!
+          if (st.stage === 'leaving') continue;
+
+          const room = ROOM_MAP[st.roomId];
+          const cap = getRoomStats(s, st.roomId).seats;
+          const currentActive = activeInRoom[st.roomId] || 0;
+          if (currentActive < cap) {
+            activeInRoom[st.roomId] = currentActive + 1;
+            st.progress = 0;
+            st.durationSec = getRoomStats(s, st.roomId).durationSec;
+            if (room.kind === 'exam') st.stage = 'examining';
+            else if (room.kind === 'lounge') st.stage = 'resting';
+            else if (room.kind === 'production') st.stage = 'deploying';
+            else st.stage = 'training';
+          } else {
+            st.stage = 'queuing';
+            queuedInRoom[st.roomId] = (queuedInRoom[st.roomId] || 0) + 1;
+          }
           nextStudents.push(st);
           continue;
         }
 
-        // Arrived at target!
-        if (st.state === 'entering') {
-          const cap = getFacilityStats(s, st.facilityId).seats;
-          const active = studyingCount[st.facilityId] || 0;
-          if (active < cap) {
-            st.state = 'studying';
+        if (st.stage === 'queuing') {
+          const room = ROOM_MAP[st.roomId];
+          const cap = getRoomStats(s, st.roomId).seats;
+          const currentActive = activeInRoom[st.roomId] || 0;
+          if (currentActive < cap) {
+            activeInRoom[st.roomId] = currentActive + 1;
             st.progress = 0;
-            st.durationSec = getFacilityStats(s, st.facilityId).durationSec;
-            studyingCount[st.facilityId] = active + 1;
-          } else {
-            st.state = 'queuing';
-            queuedCount[st.facilityId] = (queuedCount[st.facilityId] || 0) + 1;
+            st.durationSec = getRoomStats(s, st.roomId).durationSec;
+            if (room.kind === 'exam') st.stage = 'examining';
+            else if (room.kind === 'lounge') st.stage = 'resting';
+            else if (room.kind === 'production') st.stage = 'deploying';
+            else st.stage = 'training';
           }
-        } else if (st.state === 'queuing') {
-          const cap = getFacilityStats(s, st.facilityId).seats;
-          const active = studyingCount[st.facilityId] || 0;
-          if (active < cap) {
-            st.state = 'studying';
-            st.progress = 0;
-            st.durationSec = getFacilityStats(s, st.facilityId).durationSec;
-            studyingCount[st.facilityId] = active + 1;
-          }
-        } else if (st.state === 'studying') {
-          st.progress += dt / Math.max(1.2, st.durationSec);
-          if (st.progress >= 1) {
-            const roomStats = getFacilityStats(s, st.facilityId);
-            const variantMult = CAT_VARIANT_MAP[st.variantId]?.tuitionMultiplier ?? 1;
-            const tuition = Math.round(roomStats.tuitionGold * variantMult);
-            addPopup(st.gx, st.gy - 0.3, `+${tuition}G`, '#FACC15');
+          nextStudents.push(st);
+          continue;
+        }
 
-            // Route to Snack Bar or Dorm if unlocked (50% chance), otherwise straight to Graduation Arch!
-            if (s.facilities.snackbar.unlocked && Math.random() < 0.45) {
-              const sb = FACILITY_MAP.snackbar;
-              st.state = 'dining';
-              st.facilityId = 'snackbar';
-              st.targetGx = sb.gx + (Math.random() - 0.5) * 0.45;
-              st.targetGy = sb.gy + 0.35;
-              st.progress = 0;
-              st.durationSec = 2.6;
-            } else if (s.facilities.dorm.unlocked && Math.random() < 0.4) {
-              const dm = FACILITY_MAP.dorm;
-              st.state = 'resting';
-              st.facilityId = 'dorm';
-              st.targetGx = dm.gx + (Math.random() - 0.5) * 0.45;
-              st.targetGy = dm.gy + 0.35;
-              st.progress = 0;
-              st.durationSec = 2.6;
+        // Active room timer progression
+        st.walkCycle += dt * 1.4;
+        st.progress += dt / Math.max(1.0, st.durationSec);
+        if (st.progress >= 1) {
+          const roomStats = getRoomStats(s, st.roomId);
+          const vMult = CAT_VARIANT_MAP[st.variantId]?.outputMultiplier ?? 1;
+
+          if (st.stage === 'training') {
+            const gold = Math.round(roomStats.outputGold * vMult);
+            trainCbRef.current(gold);
+            addPopup(st.gx, st.gy - 0.5, `+${formatNumber(gold)}G`, '#FACC15');
+            st.completedCourses += 1;
+
+            // After training -> head to Benchmark Exam Hall!
+            routeStudentToRoom(st, 'exam', s, 'examining');
+          } else if (st.stage === 'examining') {
+            const passRate = getExamPassRate(s, st.variantId);
+            const passed = Math.random() < passRate;
+            const examGold = passed ? Math.round(roomStats.outputGold * vMult) : 0;
+            examCbRef.current(passed, examGold);
+
+            if (passed) {
+              st.examResult = 'pass';
+              addPopup(st.gx, st.gy - 0.7, `✅ PASS! +${formatNumber(examGold)}G`, '#4ADE80');
+              routeStudentToRoom(st, 'production', s, 'deploying');
             } else {
-              const arch = FACILITY_MAP.arch;
-              st.state = 'graduating';
-              st.facilityId = 'arch';
-              st.targetGx = arch.gx;
-              st.targetGy = arch.gy + 0.25;
-              st.progress = 0;
-              st.durationSec = 1.6;
+              st.examResult = 'fail';
+              addPopup(st.gx, st.gy - 0.7, '❌ RETRY', '#FB7185');
+              routeStudentToRoom(st, 'lounge', s, 'resting');
             }
-          }
-        } else if (st.state === 'dining' || st.state === 'resting') {
-          st.progress += dt / Math.max(1.2, st.durationSec);
-          if (st.progress >= 1) {
-            const arch = FACILITY_MAP.arch;
-            st.state = 'graduating';
-            st.facilityId = 'arch';
-            st.targetGx = arch.gx;
-            st.targetGy = arch.gy + 0.25;
-            st.progress = 0;
-            st.durationSec = 1.5;
-          }
-        } else if (st.state === 'graduating') {
-          st.progress += dt / Math.max(1.0, st.durationSec);
-          if (st.progress >= 1) {
+          } else if (st.stage === 'resting') {
+            // Recharged at Compute Lounge -> retake Benchmark Exam!
+            addPopup(st.gx, st.gy - 0.5, '⚡ +HP', '#38BDF8');
+            routeStudentToRoom(st, 'exam', s, 'examining');
+          } else if (st.stage === 'deploying') {
+            // Graduated into PRODUCTION!!
             st.hasWizardHat = true;
-            st.state = 'leaving';
-            st.targetGx = 9.0;
-            st.targetGy = 6.8;
-            const archStats = getFacilityStats(s, 'arch');
-            const variantMult = CAT_VARIANT_MAP[st.variantId]?.tuitionMultiplier ?? 1;
-            const gradGold = Math.round(archStats.tuitionGold * variantMult);
-            const earnedGem = Math.random() < 0.26;
-            gradCbRef.current(st.variantId, gradGold, earnedGem);
+            const prodGold = Math.round(roomStats.outputGold * vMult);
+            const gemChance = Math.min(0.8, 0.24 + (s.faculty.deepseek || 0) * 0.05);
+            const earnedGem = Math.random() < gemChance;
+            prodCbRef.current(st.variantId, prodGold, earnedGem);
             addPopup(
               st.gx,
-              st.gy - 0.5,
-              earnedGem ? `🎓 +${gradGold}G +1💎` : `🎓 +${gradGold}G`,
+              st.gy - 0.8,
+              earnedGem ? `🚀 PROD +${formatNumber(prodGold)}G +1💎` : `🚀 PROD +${formatNumber(prodGold)}G`,
               earnedGem ? '#38BDF8' : '#FDE047'
             );
+            st.stage = 'leaving';
+            st.path = [{ gx: 22, gy: 9 }];
           }
-        } else if (st.state === 'leaving') {
-          // Student finished graduation parade -> remove cleanly
-          continue;
         }
         nextStudents.push(st);
       }
@@ -394,343 +537,240 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       // Update floating popups
       popupsRef.current = popupsRef.current
         .map((p) => ({ ...p, age: p.age + dt }))
-        .filter((p) => p.age < 1.7);
+        .filter((p) => p.age < 1.8);
 
-      // Report congested facilities
-      const congestedIds = FACILITIES.filter(
-        (f) => f.kind === 'classroom' && (queuedCount[f.id] || 0) >= 2
-      ).map((f) => f.id);
-      if (congestionCbRef.current && Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) {
-        congestionCbRef.current(congestedIds);
+      // Congestion check
+      if (congestionCbRef.current && Math.floor(now / 600) !== Math.floor((now - dt * 1000) / 600)) {
+        const congested = ROOMS.filter((r) => (queuedInRoom[r.id] || 0) >= 2).map((r) => r.id);
+        congestionCbRef.current(congested);
       }
 
-      // ── RENDER 2.5D ISOMETRIC CAMPUS ──
-      // Sky backdrop
+      // ── RENDER ORNATE MEDIEVAL CUTAWAY ISOMETRIC CAMPUS ──
       const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-      skyGrad.addColorStop(0, theme.top);
-      skyGrad.addColorStop(1, theme.bottom);
+      skyGrad.addColorStop(0, sky.top);
+      skyGrad.addColorStop(1, sky.bottom);
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // Twinkling stars in dusk / night / dawn
-      if (theme.starAlpha > 0) {
-        ctx.save();
-        for (let i = 0; i < 42; i++) {
+      // Twinkling arcane stars
+      if (sky.starAlpha > 0) {
+        for (let i = 0; i < 48; i++) {
           const sx = ((i * 197.3) % 1) * width;
-          const sy = ((i * 73.7) % 0.55) * height;
-          const twinkle = 0.45 + 0.55 * Math.sin(now * 0.002 + i * 1.9);
-          ctx.fillStyle = `rgba(255, 251, 235, ${(theme.starAlpha * twinkle).toFixed(2)})`;
+          const sy = ((i * 73.7) % 0.65) * height;
+          const twinkle = 0.4 + 0.6 * Math.sin(nowSec * 2 + i * 1.7);
+          ctx.fillStyle = `rgba(254, 243, 199, ${(sky.starAlpha * twinkle).toFixed(2)})`;
           ctx.beginPath();
-          ctx.arc(sx, sy, (i % 3 === 0 ? 2.1 : 1.3), 0, Math.PI * 2);
+          ctx.arc(sx, sy, i % 3 === 0 ? 2 : 1.2, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.restore();
       }
 
-      // Apply camera transform (centered on campus midpoint gx=4.5, gy=4.2)
-      const centerIso = gridToIso(4.5, 4.2);
-      const baseScale = Math.min(width / 960, height / 620);
-      const scale = Math.max(0.55, Math.min(1.65, baseScale * cam.zoom));
+      const centerIso = gridToIso(GRID_W / 2, GRID_H / 2);
+      const baseScale = Math.min(width / 1180, height / 680);
+      const scale = Math.max(0.46, Math.min(1.55, baseScale * cam.zoom));
 
       ctx.save();
       ctx.translate(width / 2 + cam.panX, height / 2 + cam.panY);
       ctx.scale(scale, scale);
       ctx.translate(-centerIso.x, -centerIso.y);
 
-      // Floating island base cliff shadow
-      const islandCorners = [
-        gridToIso(0.2, 0.8),
-        gridToIso(8.8, 0.8),
-        gridToIso(8.8, 7.6),
-        gridToIso(0.2, 7.6),
-      ];
-      ctx.save();
-      ctx.fillStyle = daylightRef.current === 'night' ? '#0F172A' : '#5B4636';
+      // Castle foundation outer stone slab
+      const c0 = gridToIso(0, 0);
+      const c1 = gridToIso(GRID_W, 0);
+      const c2 = gridToIso(GRID_W, GRID_H);
+      const c3 = gridToIso(0, GRID_H);
+      ctx.fillStyle = '#140F2D';
       ctx.beginPath();
-      ctx.moveTo(islandCorners[0].x, islandCorners[0].y + 24);
-      ctx.lineTo(islandCorners[1].x, islandCorners[1].y + 24);
-      ctx.lineTo(islandCorners[2].x, islandCorners[2].y + 28);
-      ctx.lineTo(islandCorners[3].x, islandCorners[3].y + 28);
+      ctx.moveTo(c0.x, c0.y + 18);
+      ctx.lineTo(c1.x, c1.y + 18);
+      ctx.lineTo(c2.x, c2.y + 22);
+      ctx.lineTo(c3.x, c3.y + 22);
       ctx.closePath();
       ctx.fill();
-      ctx.restore();
 
-      // Isometric grass checkerboard tiles
-      for (let gx = 0; gx < 9; gx++) {
-        for (let gy = 1; gy < 8; gy++) {
-          const p0 = gridToIso(gx, gy);
-          const p1 = gridToIso(gx + 1, gy);
-          const p2 = gridToIso(gx + 1, gy + 1);
-          const p3 = gridToIso(gx, gy + 1);
-          ctx.beginPath();
-          ctx.moveTo(p0.x, p0.y);
-          ctx.lineTo(p1.x, p1.y);
-          ctx.lineTo(p2.x, p2.y);
-          ctx.lineTo(p3.x, p3.y);
-          ctx.closePath();
-          ctx.fillStyle = (gx + gy) % 2 === 0 ? theme.lawnA : theme.lawnB;
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
+      // Central Grand Corridor marble tiles (gy = 8..9)
+      for (let gx = 1; gx <= 22; gx++) {
+        for (let gy = 8; gy <= 9; gy++) {
+          const isCarpet = gx % 2 === 0;
+          drawIsoTile(
+            ctx,
+            gx,
+            gy,
+            isCarpet ? '#581C87' : '#4C1D95',
+            'rgba(253, 224, 71, 0.25)'
+          );
         }
       }
 
-      // Cobblestone campus walkways connecting Gate -> Classrooms -> Snack Bar -> Arch
-      const drawWalkway = (ax: number, ay: number, bx: number, by: number) => {
-        const a = gridToIso(ax, ay);
-        const b = gridToIso(bx, by);
-        ctx.save();
-        ctx.strokeStyle = theme.path;
-        ctx.lineWidth = 18;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(180, 145, 95, 0.35)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([8, 8]);
-        ctx.stroke();
-        ctx.restore();
-      };
-      drawWalkway(1.2, 4.5, 4.5, 3.6);
-      drawWalkway(4.5, 3.6, 2.8, 2.4);
-      drawWalkway(4.5, 3.6, 4.8, 1.8);
-      drawWalkway(4.5, 3.6, 6.6, 2.5);
-      drawWalkway(4.5, 3.6, 6.4, 4.6);
-      drawWalkway(4.5, 3.6, 4.8, 6.5);
-      drawWalkway(2.3, 6.2, 4.8, 6.5);
-      drawWalkway(4.8, 6.5, 7.7, 6.0);
+      // Render every Cutaway Room Floor, Ornate Cutaway Back Walls, Dynamic Props & Doorway
+      for (const room of ROOMS) {
+        const prog = s.rooms[room.id];
+        const stats = getRoomStats(s, room.id);
+        const isSelected = selectedRef.current === room.id;
 
-      // Depth-sort buildings + students by isometric Y
+        // Room floor tiles
+        for (let gy = room.rect.y1; gy <= room.rect.y2; gy++) {
+          for (let gx = room.rect.x1; gx <= room.rect.x2; gx++) {
+            const tileFill = !prog.unlocked
+              ? '#1E1B3A'
+              : (gx + gy) % 2 === 0
+                ? room.floorA
+                : room.floorB;
+            drawIsoTile(
+              ctx,
+              gx,
+              gy,
+              tileFill,
+              isSelected ? 'rgba(253, 224, 71, 0.65)' : 'rgba(255, 255, 255, 0.08)'
+            );
+          }
+        }
+
+        // Ornate Medieval Cutaway Back Walls (North-West & North-East edges of room)
+        const wallH = 24;
+        const nw = gridToIso(room.rect.x1 - 0.5, room.rect.y1 - 0.5);
+        const ne = gridToIso(room.rect.x2 + 0.5, room.rect.y1 - 0.5);
+        const sw = gridToIso(room.rect.x1 - 0.5, room.rect.y2 + 0.5);
+
+        // Top-right back wall (y = y1)
+        ctx.fillStyle = prog.unlocked ? room.wallTop : '#312E59';
+        ctx.beginPath();
+        ctx.moveTo(nw.x, nw.y);
+        ctx.lineTo(ne.x, ne.y);
+        ctx.lineTo(ne.x, ne.y - wallH);
+        ctx.lineTo(nw.x, nw.y - wallH);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = isSelected ? '#FDE047' : 'rgba(253, 224, 71, 0.45)';
+        ctx.lineWidth = isSelected ? 2.5 : 1.2;
+        ctx.stroke();
+
+        // Top-left back wall (x = x1)
+        ctx.fillStyle = prog.unlocked ? room.wallSide : '#231F44';
+        ctx.beginPath();
+        ctx.moveTo(nw.x, nw.y);
+        ctx.lineTo(sw.x, sw.y);
+        ctx.lineTo(sw.x, sw.y - wallH);
+        ctx.lineTo(nw.x, nw.y - wallH);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Glowing golden doorway marker
+        const doorPos = gridToIso(room.door.gx, room.door.gy);
+        ctx.fillStyle = prog.unlocked ? 'rgba(253, 224, 71, 0.35)' : 'rgba(148, 163, 184, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(doorPos.x, doorPos.y, 14, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dynamic Interior Props (number of visible desks/cauldrons/golems = stats.seats!)
+        if (prog.unlocked) {
+          for (let i = 0; i < Math.min(stats.seats, room.seatSlots.length); i++) {
+            const slot = room.seatSlots[i];
+            drawRoomProp(ctx, room, slot.gx, slot.gy, nowSec);
+          }
+        }
+      }
+
+      // Depth-sorted Entities: Assigned Faculty Professors + 8-Direction Students
       type Drawable = { depth: number; draw: () => void };
       const drawables: Drawable[] = [];
 
-      // Buildings
-      for (const fac of FACILITIES) {
-        const pos = gridToIso(fac.gx, fac.gy);
-        const prog = s.facilities[fac.id];
-        const isSelected = selectedRef.current === fac.id;
-        const isCongested = (queuedCount[fac.id] || 0) >= 2;
-
+      // Assigned Faculty Professors at their Room Lecterns
+      for (const room of ROOMS) {
+        if (!s.rooms[room.id].unlocked) continue;
+        const facId = getAssignedFacultyForRoom(s, room.id);
+        if (!facId) continue;
+        const facDef = FACULTY_MAP[facId];
+        const pos = gridToIso(room.lectern.gx, room.lectern.gy);
         drawables.push({
-          depth: pos.y,
+          depth: pos.y + 4,
           draw: () => {
             ctx.save();
             ctx.translate(pos.x, pos.y);
-
-            // Selection magic ring
-            if (isSelected) {
-              ctx.save();
-              ctx.strokeStyle = '#FDE047';
-              ctx.lineWidth = 4;
-              ctx.beginPath();
-              ctx.ellipse(0, 6, 62, 31, 0, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.restore();
-            }
-
-            if (!prog.unlocked) {
-              // Locked construction plot
-              ctx.fillStyle = 'rgba(30, 41, 59, 0.52)';
-              ctx.beginPath();
-              ctx.ellipse(0, 4, 52, 26, 0, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-              ctx.setLineDash([6, 4]);
-              ctx.lineWidth = 2;
-              ctx.stroke();
-              ctx.setLineDash([]);
-
-              ctx.font = '700 22px sans-serif';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillStyle = '#E2E8F0';
-              ctx.fillText('🔒', 0, -6);
-
-              ctx.font = '700 12px "Noto Sans TC", sans-serif';
-              ctx.fillStyle = '#FDE047';
-              ctx.fillText(`${fac.unlockCostGold}G`, 0, 16);
-              ctx.restore();
-              return;
-            }
-
-            // Ground shadow
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-            ctx.beginPath();
-            ctx.ellipse(0, 10, 56, 28, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            const h = fac.kind === 'gate' || fac.kind === 'arch' ? 38 : 44 + Math.min(14, prog.level * 2);
-            const bSprite = buildingSpritesRef.current[fac.id];
-
-            if (bSprite && bSprite.complete && bSprite.naturalWidth > 0) {
-              // Hand-painted isometric building sprite from Game Artist!
-              ctx.drawImage(bSprite, -66, -104, 132, 124);
-            } else {
-              // Isometric 2.5D cute magical building body
-              // Left wall
-              ctx.fillStyle = fac.wallColor;
-              ctx.beginPath();
-              ctx.moveTo(-44, -4);
-              ctx.lineTo(0, 18);
-              ctx.lineTo(0, 18 - h);
-              ctx.lineTo(-44, -4 - h);
-              ctx.closePath();
-              ctx.fill();
-              ctx.strokeStyle = '#1E1B4B';
-              ctx.lineWidth = 2;
-              ctx.stroke();
-
-              // Right wall (slightly shaded)
-              ctx.fillStyle = '#CBD5E1';
-              ctx.beginPath();
-              ctx.moveTo(0, 18);
-              ctx.lineTo(44, -4);
-              ctx.lineTo(44, -4 - h);
-              ctx.lineTo(0, 18 - h);
-              ctx.closePath();
-              ctx.fill();
-              ctx.stroke();
-
-              // Glowing magical windows (brighter at night!)
-              ctx.fillStyle = daylightRef.current === 'night' ? '#FDE047' : '#38BDF8';
-              ctx.fillRect(-30, -h + 8, 12, 14);
-              ctx.fillRect(16, -h + 8, 12, 14);
-
-              // Pointed wizard roof / spire
-              ctx.fillStyle = fac.roofColor;
-              ctx.beginPath();
-              ctx.moveTo(-50, -4 - h);
-              ctx.lineTo(0, 22 - h);
-              ctx.lineTo(50, -4 - h);
-              ctx.lineTo(0, -34 - h);
-              ctx.closePath();
-              ctx.fill();
-              ctx.strokeStyle = '#1E1B4B';
-              ctx.lineWidth = 2.2;
-              ctx.stroke();
-
-              // Roof accent stripe + floating star icon
-              ctx.fillStyle = fac.accent;
-              ctx.beginPath();
-              ctx.arc(0, -24 - h, 15, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.strokeStyle = '#1E1B4B';
-              ctx.lineWidth = 2;
-              ctx.stroke();
-
-              ctx.font = '18px sans-serif';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(fac.icon, 0, -24 - h);
-            }
-
-            // Label pill below building (always centered cleanly for both PNG & procedural buildings)
-            const label = pickText(fac.name, localeRef.current);
-            const lvlText = `Lv.${prog.level}`;
-            ctx.font = '700 12px "Noto Sans TC", "Fredoka", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            const labelW = ctx.measureText(label).width;
-            const lvlW = ctx.measureText(lvlText).width;
-            const gap = 6;
-            const totalTextW = labelW + gap + lvlW;
-            const pillW = totalTextW + 20;
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-            ctx.beginPath();
-            ctx.roundRect(-pillW / 2, 22, pillW, 24, 12);
-            ctx.fill();
-            ctx.strokeStyle = fac.accent;
-            ctx.lineWidth = 1.6;
-            ctx.stroke();
-
-            ctx.textAlign = 'left';
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillText(label, -totalTextW / 2, 34);
-            ctx.fillStyle = '#FDE047';
-            ctx.fillText(lvlText, -totalTextW / 2 + labelW + gap, 34);
-            ctx.textAlign = 'center';
-
-            // Congestion exclamation badge!
-            if (isCongested) {
-              const bounce = Math.sin(now * 0.008) * 4;
-              ctx.fillStyle = '#EF4444';
-              ctx.beginPath();
-              ctx.arc(36, -34 - h + bounce, 13, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.strokeStyle = '#FFFFFF';
-              ctx.lineWidth = 2;
-              ctx.stroke();
-              ctx.fillStyle = '#FFFFFF';
-              ctx.font = '900 16px sans-serif';
-              ctx.fillText('!', 36, -33 - h + bounce);
-            }
-
+            spriteAnimator.drawFaculty(
+              ctx,
+              facId,
+              nowSec,
+              facDef.accent,
+              facDef.robeColor,
+              facDef.hairColor,
+              facDef.icon
+            );
             ctx.restore();
           },
         });
       }
 
-      // Students
+      // 8-Direction Animated Gemini Cat Students
       for (const st of studentsRef.current) {
         const pos = gridToIso(st.gx, st.gy);
         const variant = CAT_VARIANT_MAP[st.variantId] ?? CAT_VARIANT_MAP.starlight;
-        const sprite = spritesRef.current[st.variantId];
-
         drawables.push({
-          depth: pos.y + 8,
+          depth: pos.y + 6,
           draw: () => {
-            const bob = Math.abs(Math.sin(now * 0.007 + st.bobOffset)) * 5;
             ctx.save();
             ctx.translate(pos.x, pos.y);
 
             // Ground shadow
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+            ctx.fillStyle = 'rgba(10, 8, 28, 0.35)';
             ctx.beginPath();
-            ctx.ellipse(0, 4, 14, 7, 0, 0, Math.PI * 2);
+            ctx.ellipse(0, 3, 12, 6, 0, 0, Math.PI * 2);
             ctx.fill();
 
-            // Magic aura ring when studying
-            if (st.state === 'studying') {
+            // Active magic circle underfoot during training/exam
+            if (st.stage === 'training' || st.stage === 'examining' || st.stage === 'deploying') {
               ctx.strokeStyle = variant.palette[0];
-              ctx.lineWidth = 2;
+              ctx.lineWidth = 1.6;
               ctx.beginPath();
-              ctx.ellipse(0, 4, 18 + Math.sin(now * 0.01) * 2, 9, 0, 0, Math.PI * 2);
+              ctx.ellipse(0, 3, 16 + Math.sin(nowSec * 6) * 2, 8, 0, 0, Math.PI * 2);
               ctx.stroke();
             }
 
-            if (sprite && sprite.complete && sprite.naturalWidth > 0) {
-              ctx.drawImage(sprite, -22, -40 - bob, 44, 44);
-            } else {
-              // Crisp procedural Q-cat fallback
-              const grad = ctx.createLinearGradient(-12, -30, 12, 0);
-              grad.addColorStop(0, variant.palette[0]);
-              grad.addColorStop(0.5, variant.palette[1]);
-              grad.addColorStop(1, variant.palette[2]);
-              ctx.fillStyle = grad;
-              ctx.beginPath();
-              ctx.arc(0, -14 - bob, 14, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.strokeStyle = '#1E1B4B';
-              ctx.lineWidth = 2;
-              ctx.stroke();
-            }
+            const action =
+              st.stage === 'walking' || st.stage === 'leaving'
+                ? 'walk'
+                : st.stage === 'examining'
+                  ? 'exam'
+                  : st.stage === 'resting'
+                    ? 'rest'
+                    : st.stage === 'deploying'
+                      ? 'celebrate'
+                      : 'study';
 
-            // Wizard graduation hat!
+            spriteAnimator.drawStudent(
+              ctx,
+              st.variantId,
+              st.dir,
+              st.walkCycle,
+              st.stage === 'walking' || st.stage === 'leaving',
+              action,
+              40
+            );
+
+            // Wizard Hat upon Production graduation!
             if (st.hasWizardHat) {
-              ctx.font = '16px sans-serif';
+              ctx.font = '15px sans-serif';
               ctx.textAlign = 'center';
-              ctx.fillText('🎓', 0, -44 - bob);
+              ctx.fillText('🎓', 0, -40);
             }
 
-            // Study progress bar
-            if (st.state === 'studying' || st.state === 'dining' || st.state === 'resting') {
-              ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
-              ctx.fillRect(-16, -48 - bob, 32, 5);
-              ctx.fillStyle = variant.palette[0];
-              ctx.fillRect(-15, -47 - bob, Math.max(2, 30 * Math.min(1, st.progress)), 3);
+            // Progress bar during training/exam/rest
+            if (
+              st.stage === 'training' ||
+              st.stage === 'examining' ||
+              st.stage === 'resting' ||
+              st.stage === 'deploying'
+            ) {
+              ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+              ctx.fillRect(-14, -44, 28, 5);
+              ctx.fillStyle =
+                st.stage === 'examining'
+                  ? '#FACC15'
+                  : st.stage === 'deploying'
+                    ? '#38BDF8'
+                    : variant.palette[0];
+              ctx.fillRect(-13, -43, Math.max(2, 26 * Math.min(1, st.progress)), 3);
             }
 
             ctx.restore();
@@ -741,20 +781,69 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       drawables.sort((a, b) => a.depth - b.depth);
       for (const d of drawables) d.draw();
 
-      // Floating coin / graduation popups
+      // Ornate Medieval Room Title Banners & Congestion Badges (drawn on top of entities)
+      for (const room of ROOMS) {
+        const prog = s.rooms[room.id];
+        const midGx = (room.rect.x1 + room.rect.x2) / 2;
+        const midGy = (room.rect.y1 + room.rect.y2) / 2;
+        const pos = gridToIso(midGx, midGy);
+        const label = pickText(room.name, localeRef.current);
+        const tag = prog.unlocked ? `Lv.${prog.outputLevel}` : `🔒 ${formatNumber(room.unlockCostGold)}G`;
+
+        ctx.save();
+        ctx.translate(pos.x, pos.y + (room.rect.y1 < 8 ? -58 : 44));
+        ctx.font = '800 11.5px "Noto Sans TC", "Fredoka", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const iconW = 16;
+        const labelW = ctx.measureText(label).width;
+        const tagW = ctx.measureText(tag).width;
+        const pillW = iconW + labelW + tagW + 24;
+
+        ctx.fillStyle = prog.unlocked ? 'rgba(20, 15, 48, 0.92)' : 'rgba(15, 23, 42, 0.85)';
+        ctx.beginPath();
+        ctx.roundRect(-pillW / 2, -12, pillW, 24, 12);
+        ctx.fill();
+        ctx.strokeStyle = selectedRef.current === room.id ? '#FDE047' : room.accent;
+        ctx.lineWidth = selectedRef.current === room.id ? 2.4 : 1.5;
+        ctx.stroke();
+
+        let cursorX = -pillW / 2 + 10;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(room.icon, cursorX, 0);
+        cursorX += iconW;
+        ctx.fillText(label, cursorX, 0);
+        cursorX += labelW + 6;
+        ctx.fillStyle = '#FDE047';
+        ctx.fillText(tag, cursorX, 0);
+
+        if ((queuedInRoom[room.id] || 0) >= 2) {
+          ctx.fillStyle = '#EF4444';
+          ctx.beginPath();
+          ctx.arc(pillW / 2 + 6, -8, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.font = '900 13px sans-serif';
+          ctx.fillText('!', pillW / 2 + 6, -7);
+        }
+        ctx.restore();
+      }
+
+      // Floating Coin / Exam / Production Popups
       for (const pop of popupsRef.current) {
         const pos = gridToIso(pop.gx, pop.gy);
-        const alpha = Math.max(0, 1 - pop.age / 1.7);
-        const rise = pop.age * 36;
+        const alpha = Math.max(0, 1 - pop.age / 1.8);
+        const rise = pop.age * 34;
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.font = '900 15px "Fredoka", "Noto Sans TC", sans-serif';
+        ctx.font = '900 14px "Fredoka", "Noto Sans TC", sans-serif';
         ctx.textAlign = 'center';
         ctx.strokeStyle = '#0F172A';
         ctx.lineWidth = 3.5;
-        ctx.strokeText(pop.text, pos.x, pos.y - 45 - rise);
+        ctx.strokeText(pop.text, pos.x, pos.y - 38 - rise);
         ctx.fillStyle = pop.color;
-        ctx.fillText(pop.text, pos.x, pos.y - 45 - rise);
+        ctx.fillText(pop.text, pos.x, pos.y - 38 - rise);
         ctx.restore();
       }
 
@@ -769,7 +858,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     };
   }, []);
 
-  // Pointer drag-to-pan, wheel zoom & hit-testing buildings
+  // Pointer pan, zoom & grid room hit-test
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     camRef.current.dragging = true;
     camRef.current.moved = false;
@@ -783,8 +872,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     const dx = e.clientX - camRef.current.lastX;
     const dy = e.clientY - camRef.current.lastY;
     if (Math.hypot(dx, dy) > 4) camRef.current.moved = true;
-    camRef.current.panX = Math.max(-280, Math.min(280, camRef.current.panX + dx));
-    camRef.current.panY = Math.max(-200, Math.min(200, camRef.current.panY + dy));
+    camRef.current.panX = Math.max(-360, Math.min(360, camRef.current.panX + dx));
+    camRef.current.panY = Math.max(-240, Math.min(240, camRef.current.panY + dy));
     camRef.current.lastX = e.clientX;
     camRef.current.lastY = e.clientY;
   };
@@ -800,31 +889,25 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
 
-    const centerIso = gridToIso(4.5, 4.2);
-    const baseScale = Math.min(rect.width / 960, rect.height / 620);
-    const scale = Math.max(0.55, Math.min(1.65, baseScale * camRef.current.zoom));
+    const centerIso = gridToIso(GRID_W / 2, GRID_H / 2);
+    const baseScale = Math.min(rect.width / 1180, rect.height / 680);
+    const scale = Math.max(0.46, Math.min(1.55, baseScale * camRef.current.zoom));
     const worldX = (sx - rect.width / 2 - camRef.current.panX) / scale + centerIso.x;
     const worldY = (sy - rect.height / 2 - camRef.current.panY) / scale + centerIso.y;
+    const { gx, gy } = isoToGrid(worldX, worldY);
 
-    let closest: FacilityId | null = null;
-    let minDist = 66;
-    for (const fac of FACILITIES) {
-      const pos = gridToIso(fac.gx, fac.gy);
-      const d = Math.hypot(worldX - pos.x, worldY - (pos.y - 18));
-      if (d < minDist) {
-        minDist = d;
-        closest = fac.id;
-      }
-    }
-    if (closest) {
-      onSelectFacility(closest);
+    const hit = ROOMS.find(
+      (r) => gx >= r.rect.x1 - 0.6 && gx <= r.rect.x2 + 0.6 && gy >= r.rect.y1 - 0.6 && gy <= r.rect.y2 + 0.6
+    );
+    if (hit) {
+      onSelectRoom(hit.id);
     }
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
     const delta = e.deltaY > 0 ? -0.1 : 0.1;
-    camRef.current.zoom = Math.max(0.7, Math.min(1.55, camRef.current.zoom + delta));
+    camRef.current.zoom = Math.max(0.65, Math.min(1.6, camRef.current.zoom + delta));
   };
 
   return (

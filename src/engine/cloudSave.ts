@@ -1,7 +1,8 @@
 import { createInitialSave } from './simulation';
 import type { AcademySave } from '../types';
 
-export const SAVE_STORAGE_KEY = 'cp-gemini-academy-save-v1';
+export const SAVE_STORAGE_KEY = 'cp-gemini-academy-save-v2';
+const LEGACY_V1_KEY = 'cp-gemini-academy-save-v1';
 
 export const DEFAULT_GOOGLE_CLIENT_ID =
   '963564688649-l5ts761tpkccsi848hvdqppch5mnv7qo.apps.googleusercontent.com';
@@ -44,21 +45,39 @@ declare global {
 
 export function normalizeAcademySave(rawObj: unknown): AcademySave | null {
   if (!rawObj || typeof rawObj !== 'object') return null;
-  const parsed = rawObj as Partial<AcademySave>;
-  if (typeof parsed.gold !== 'number' || !parsed.facilities) return null;
+  const parsed = rawObj as Partial<AcademySave> & { soundEnabled?: boolean };
+  if (typeof parsed.gold !== 'number') return null;
 
   const base = createInitialSave(parsed.createdAt ?? Date.now(), parsed.locale ?? 'zh-TW');
   return {
     ...base,
     ...parsed,
-    version: 1,
-    facilities: {
-      ...base.facilities,
-      ...parsed.facilities,
+    version: 2,
+    gold: Number.isFinite(parsed.gold) ? parsed.gold : base.gold,
+    gems: typeof parsed.gems === 'number' ? parsed.gems : base.gems,
+    reputation: typeof parsed.reputation === 'number' ? parsed.reputation : base.reputation,
+    totalGoldEarned:
+      typeof parsed.totalGoldEarned === 'number' ? parsed.totalGoldEarned : Math.max(base.gold, parsed.gold),
+    totalGraduates: typeof parsed.totalGraduates === 'number' ? parsed.totalGraduates : 0,
+    totalExamsPassed: typeof parsed.totalExamsPassed === 'number' ? parsed.totalExamsPassed : 0,
+    totalExamsFailed: typeof parsed.totalExamsFailed === 'number' ? parsed.totalExamsFailed : 0,
+    buyMode: parsed.buyMode ?? '1x',
+    audio: {
+      ...base.audio,
+      ...(parsed.audio || {}),
+      muted: parsed.audio?.muted ?? (parsed.soundEnabled === false),
+    },
+    rooms: {
+      ...base.rooms,
+      ...(parsed.rooms || {}),
     },
     faculty: {
       ...base.faculty,
       ...(parsed.faculty || {}),
+    },
+    facultyAssignments: {
+      ...base.facultyAssignments,
+      ...(parsed.facultyAssignments || {}),
     },
     recipes: {
       ...base.recipes,
@@ -77,7 +96,7 @@ export function normalizeAcademySave(rawObj: unknown): AcademySave | null {
 
 export function loadLocalSave(): AcademySave | null {
   try {
-    const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+    const raw = localStorage.getItem(SAVE_STORAGE_KEY) || localStorage.getItem(LEGACY_V1_KEY);
     if (!raw) return null;
     return normalizeAcademySave(JSON.parse(raw));
   } catch {
@@ -102,7 +121,7 @@ export function exportSaveAsJson(save: AcademySave): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `gemini-academy-rank${save.headmasterRank}.json`;
+  a.download = `gemini-academy-v2-rank${save.headmasterRank}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
