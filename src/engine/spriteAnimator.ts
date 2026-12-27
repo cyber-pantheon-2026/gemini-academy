@@ -3,44 +3,72 @@ import type { CatVariantId, Dir8, FacultyId } from '../types';
 
 export const DIR8_ORDER: Dir8[] = ['S', 'SW', 'W', 'NW', 'N', 'NE', 'E', 'SE'];
 
-export interface SpriteSheetSpec {
-  src: string;
-  frameWidth: number;
-  frameHeight: number;
-  cols: number; // e.g., 4 walk frames per row
-  rows: number; // 8 rows corresponding to DIR8_ORDER
+interface SpritesManifestV2 {
+  schemaVersion?: number;
   directions?: Dir8[];
+  students?: {
+    frameW: number;
+    frameH: number;
+    cols: number;
+    rows: number;
+    anchorX?: number;
+    anchorY?: number;
+    fps?: number;
+    variants: Partial<Record<CatVariantId, string>>;
+  };
+  teachers?: {
+    frameW: number;
+    frameH: number;
+    cols: number;
+    rows: number;
+    fps?: number;
+    roster: Partial<Record<FacultyId, { sheet: string; portrait: string }>>;
+  };
+  tiles?: Record<string, { file: string; w: number; h: number }>;
+  props?: Record<string, { file: string; w: number; h: number }>;
 }
 
-export interface SpriteManifest {
-  students?: Partial<Record<CatVariantId, SpriteSheetSpec>>;
-  faculty?: Partial<Record<FacultyId, SpriteSheetSpec>>;
-  tiles?: Record<string, string>;
-}
-
-interface LoadedSheet {
-  spec: SpriteSheetSpec;
+interface LoadedStudentSheet {
   image: HTMLImageElement;
+  frameW: number;
+  frameH: number;
+  cols: number;
+  rows: number;
+  directions: Dir8[];
+}
+
+interface LoadedTeacherSheet {
+  image: HTMLImageElement;
+  frameW: number;
+  frameH: number;
+  cols: number;
+  fps: number;
+}
+
+function resolveAssetPath(rel: string): string {
+  if (rel.startsWith('./') || rel.startsWith('/')) return rel;
+  return `./assets/${rel}`;
 }
 
 /**
- * Standard 8-Direction Sprite Array Animator.
- * Loads `./assets/sprites/sprites.json` when available (seamlessly upgrading to
- * Game Artist's 8-dir sprite sheets & medieval tiles), while falling back cleanly
- * to the high-res Q-chibi portraits with directional facing & walk-cycle stride.
+ * Standard 8-Direction Sprite Array Animator (Schema v2).
+ * Loads Game Artist's 8-dir student sheets, 4-frame teacher sheets,
+ * 2:1 seamless isometric floor tiles, and ornate medieval interior props.
  */
 export class SpriteAnimator {
-  private studentSheets: Partial<Record<CatVariantId, LoadedSheet>> = {};
+  private studentSheets: Partial<Record<CatVariantId, LoadedStudentSheet>> = {};
   private studentPortraits: Partial<Record<CatVariantId, HTMLImageElement>> = {};
-  private facultySheets: Partial<Record<FacultyId, LoadedSheet>> = {};
+  private teacherSheets: Partial<Record<FacultyId, LoadedTeacherSheet>> = {};
+  private teacherPortraits: Partial<Record<FacultyId, string>> = {};
   private tileImages: Record<string, HTMLImageElement> = {};
+  private propImages: Record<string, HTMLImageElement> = {};
   private manifestLoaded = false;
 
   public async loadAll(): Promise<void> {
     if (this.manifestLoaded || typeof window === 'undefined') return;
     this.manifestLoaded = true;
 
-    // 1. Preload existing high-res Q-chibi portraits as immediate guaranteed visuals
+    // 1. Preload standalone Q-chibi portraits as fallback for non-sheet rare variants
     for (const id of Object.keys(CAT_VARIANT_MAP) as CatVariantId[]) {
       const def = CAT_VARIANT_MAP[id];
       if (!def.spriteUrl) continue;
@@ -51,55 +79,82 @@ export class SpriteAnimator {
       };
     }
 
-    // 2. Probe standard sprites.json manifest (delivered by Game Artist)
+    // 2. Load Game Artist's sprites.json v2 manifest
     try {
       const res = await fetch('./assets/sprites/sprites.json', { cache: 'no-cache' });
       if (!res.ok) return;
-      const manifest = (await res.json()) as SpriteManifest;
+      const manifest = (await res.json()) as SpritesManifestV2;
+      const directions = manifest.directions ?? DIR8_ORDER;
 
-      if (manifest.students) {
-        for (const [id, spec] of Object.entries(manifest.students) as Array<
-          [CatVariantId, SpriteSheetSpec]
-        >) {
-          if (!spec?.src) continue;
+      if (manifest.students?.variants) {
+        const { frameW, frameH, cols, rows, variants } = manifest.students;
+        for (const [id, file] of Object.entries(variants) as Array<[CatVariantId, string]>) {
+          if (!file) continue;
           const img = new Image();
-          img.src = spec.src.startsWith('.') || spec.src.startsWith('/') ? spec.src : `./assets/sprites/${spec.src}`;
+          img.src = resolveAssetPath(file);
           img.onload = () => {
-            this.studentSheets[id] = { spec, image: img };
+            this.studentSheets[id] = { image: img, frameW, frameH, cols, rows, directions };
           };
         }
       }
 
-      if (manifest.faculty) {
-        for (const [id, spec] of Object.entries(manifest.faculty) as Array<
-          [FacultyId, SpriteSheetSpec]
+      if (manifest.teachers?.roster) {
+        const { frameW, frameH, cols, fps = 2.5, roster } = manifest.teachers;
+        for (const [id, entry] of Object.entries(roster) as Array<
+          [FacultyId, { sheet: string; portrait: string }]
         >) {
-          if (!spec?.src) continue;
-          const img = new Image();
-          img.src = spec.src.startsWith('.') || spec.src.startsWith('/') ? spec.src : `./assets/sprites/${spec.src}`;
-          img.onload = () => {
-            this.facultySheets[id] = { spec, image: img };
-          };
+          if (entry.portrait) {
+            this.teacherPortraits[id] = resolveAssetPath(entry.portrait);
+          }
+          if (entry.sheet) {
+            const img = new Image();
+            img.src = resolveAssetPath(entry.sheet);
+            img.onload = () => {
+              this.teacherSheets[id] = { image: img, frameW, frameH, cols, fps };
+            };
+          }
         }
       }
 
       if (manifest.tiles) {
-        for (const [key, src] of Object.entries(manifest.tiles)) {
+        for (const [key, entry] of Object.entries(manifest.tiles)) {
           const img = new Image();
-          img.src = src.startsWith('.') || src.startsWith('/') ? src : `./assets/tiles/${src}`;
+          img.src = resolveAssetPath(entry.file);
           img.onload = () => {
             this.tileImages[key] = img;
           };
         }
       }
+
+      if (manifest.props) {
+        for (const [key, entry] of Object.entries(manifest.props)) {
+          const img = new Image();
+          img.src = resolveAssetPath(entry.file);
+          img.onload = () => {
+            this.propImages[key] = img;
+          };
+        }
+      }
     } catch {
-      // Manifest not yet present — graceful portrait/procedural fallback active
+      // Fallback safely if manifest unavailable
     }
   }
 
   public getTileImage(key: string): HTMLImageElement | null {
     const img = this.tileImages[key];
     return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  public getPropImage(key: string): HTMLImageElement | null {
+    const img = this.propImages[key];
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  public getTeacherPortraitUrl(id: FacultyId): string | null {
+    if (this.teacherPortraits[id]) return this.teacherPortraits[id]!;
+    if (id === 'claude') return './assets/sprites/teacher_claude_portrait.png';
+    if (id === 'chatgpt') return './assets/sprites/teacher_chatgpt_portrait.png';
+    return null;
   }
 
   public drawStudent(
@@ -109,39 +164,38 @@ export class SpriteAnimator {
     walkCycle: number,
     isMoving: boolean,
     action: 'walk' | 'study' | 'exam' | 'rest' | 'celebrate',
-    size = 44
+    size = 46
   ): void {
     const sheet = this.studentSheets[variantId];
     if (sheet && sheet.image.complete && sheet.image.naturalWidth > 0) {
-      const dirs = sheet.spec.directions ?? DIR8_ORDER;
-      const row = Math.max(0, dirs.indexOf(dir)) % sheet.spec.rows;
+      const row = Math.max(0, sheet.directions.indexOf(dir)) % sheet.rows;
       const col = isMoving
-        ? Math.floor(walkCycle * sheet.spec.cols) % sheet.spec.cols
+        ? Math.floor(walkCycle * sheet.cols) % sheet.cols
         : action === 'study' || action === 'celebrate'
-          ? Math.floor(walkCycle * 2) % sheet.spec.cols
+          ? Math.floor(walkCycle * 1.8) % sheet.cols
           : 0;
-      const sx = col * sheet.spec.frameWidth;
-      const sy = row * sheet.spec.frameHeight;
+      const sx = col * sheet.frameW;
+      const sy = row * sheet.frameH;
       ctx.drawImage(
         sheet.image,
         sx,
         sy,
-        sheet.spec.frameWidth,
-        sheet.spec.frameHeight,
+        sheet.frameW,
+        sheet.frameH,
         -size / 2,
-        -size + 4,
+        -size + 5,
         size,
         size
       );
       return;
     }
 
-    // High-craft directional fallback using existing Q-chibi sprite + 4-frame stride & facing flip
+    // Fallback for unlockable rare variants without 8-dir sheets yet
     const portrait = this.studentPortraits[variantId];
     const facingLeft = dir === 'W' || dir === 'NW' || dir === 'SW';
     const framePhase = isMoving ? Math.sin(walkCycle * Math.PI * 2) : 0;
-    const tilt = isMoving ? framePhase * 0.09 : action === 'study' ? Math.sin(walkCycle * 4) * 0.04 : 0;
-    const strideY = isMoving ? Math.abs(framePhase) * 3.5 : 0;
+    const tilt = isMoving ? framePhase * 0.08 : 0;
+    const strideY = isMoving ? Math.abs(framePhase) * 3 : 0;
 
     ctx.save();
     ctx.translate(0, -strideY);
@@ -176,36 +230,35 @@ export class SpriteAnimator {
     hairColor: string,
     icon: string
   ): void {
-    const sheet = this.facultySheets[facultyId];
-    if (sheet && sheet.image.complete && sheet.image.naturalWidth > 0) {
-      const col = Math.floor(timeSec * 3) % sheet.spec.cols;
-      ctx.drawImage(
-        sheet.image,
-        col * sheet.spec.frameWidth,
-        0,
-        sheet.spec.frameWidth,
-        sheet.spec.frameHeight,
-        -26,
-        -52,
-        52,
-        52
-      );
-      return;
-    }
-
-    // Ornate medieval professor sprite standing at lectern with gentle casting sway
-    const sway = Math.sin(timeSec * 3.2) * 1.8;
-    ctx.save();
-    ctx.translate(0, sway);
-
     // Golden mastery halo underfoot
+    ctx.save();
     ctx.strokeStyle = accent;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.ellipse(0, 3, 18, 9, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Flowing robe
+    const sheet = this.teacherSheets[facultyId];
+    if (sheet && sheet.image.complete && sheet.image.naturalWidth > 0) {
+      const col = Math.floor(timeSec * sheet.fps) % sheet.cols;
+      ctx.drawImage(
+        sheet.image,
+        col * sheet.frameW,
+        0,
+        sheet.frameW,
+        sheet.frameH,
+        -29,
+        -55,
+        58,
+        58
+      );
+      ctx.restore();
+      return;
+    }
+
+    // Fallback ornate medieval professor sprite for Grok / DeepSeek
+    const sway = Math.sin(timeSec * 3.0) * 1.5;
+    ctx.translate(0, sway);
     ctx.fillStyle = robeColor;
     ctx.beginPath();
     ctx.moveTo(-11, 2);
@@ -218,7 +271,6 @@ export class SpriteAnimator {
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    // Head & hair
     ctx.fillStyle = '#FFE4D6';
     ctx.beginPath();
     ctx.arc(0, -28, 9, 0, Math.PI * 2);
@@ -230,7 +282,6 @@ export class SpriteAnimator {
     ctx.arc(0, -30, 9.5, Math.PI, Math.PI * 2);
     ctx.fill();
 
-    // Floating badge icon
     ctx.font = '14px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(icon, 0, -45);

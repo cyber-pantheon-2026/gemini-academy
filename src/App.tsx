@@ -67,6 +67,7 @@ import {
   uploadSaveToDrive,
 } from './engine/cloudSave';
 import { academyAudio } from './engine/audio';
+import { spriteAnimator } from './engine/spriteAnimator';
 import { UI_COPY, pickText } from './i18n';
 import { CampusCanvas } from './components/CampusCanvas';
 import type {
@@ -1037,9 +1038,18 @@ export default function App() {
                   return (
                     <div key={prof.id} className="mgmt-card">
                       <div className="mgmt-card-top">
-                        <span className="mgmt-icon" style={{ background: prof.accent }}>
-                          {prof.icon}
-                        </span>
+                        {spriteAnimator.getTeacherPortraitUrl(prof.id) ? (
+                          <div className="cat-avatar-frame" style={{ background: prof.accent }}>
+                            <img
+                              src={spriteAnimator.getTeacherPortraitUrl(prof.id)!}
+                              alt={pickText(prof.name, locale)}
+                            />
+                          </div>
+                        ) : (
+                          <span className="mgmt-icon" style={{ background: prof.accent }}>
+                            {prof.icon}
+                          </span>
+                        )}
                         <div>
                           <h4>{pickText(prof.name, locale)}</h4>
                           <small>

@@ -68,9 +68,27 @@ function drawIsoTile(
   gx: number,
   gy: number,
   fill: string,
-  stroke?: string
+  stroke?: string,
+  tileKey?: string
 ) {
   const c = gridToIso(gx, gy);
+  const img = tileKey ? spriteAnimator.getTileImage(tileKey) : null;
+  if (img) {
+    ctx.drawImage(img, c.x - TILE_W / 2, c.y - TILE_H / 2, TILE_W, TILE_H);
+    if (stroke) {
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y - TILE_H / 2);
+      ctx.lineTo(c.x + TILE_W / 2, c.y);
+      ctx.lineTo(c.x, c.y + TILE_H / 2);
+      ctx.lineTo(c.x - TILE_W / 2, c.y);
+      ctx.closePath();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+    return;
+  }
+
   ctx.beginPath();
   ctx.moveTo(c.x, c.y - TILE_H / 2);
   ctx.lineTo(c.x + TILE_W / 2, c.y);
@@ -96,6 +114,31 @@ function drawRoomProp(
   const p = gridToIso(gx, gy);
   ctx.save();
   ctx.translate(p.x, p.y);
+
+  // Use Game Artist's hand-painted isometric medieval props directly!
+  const propKeyMap: Record<RoomDef['propKind'], string> = {
+    reception: 'desk',
+    desk: 'desk',
+    astrolabe: 'golem_bench',
+    golem: 'golem_bench',
+    cauldron: 'cauldron',
+    exam_desk: 'exam_podium',
+    bed_snack: 'dorm_bed',
+    portal: 'prod_portal',
+  };
+  const propImg = spriteAnimator.getPropImage(propKeyMap[room.propKind]);
+  if (propImg) {
+    if (room.propKind === 'portal') {
+      const pulse = 1 + Math.sin(nowSec * 3.5 + gx) * 0.04;
+      const sz = 66 * pulse;
+      ctx.drawImage(propImg, -sz / 2, -sz + 14, sz, sz);
+    } else {
+      const sz = 44;
+      ctx.drawImage(propImg, -sz / 2, -sz + 12, sz, sz);
+    }
+    ctx.restore();
+    return;
+  }
 
   switch (room.propKind) {
     case 'reception': {
@@ -588,7 +631,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       ctx.closePath();
       ctx.fill();
 
-      // Central Grand Corridor marble tiles (gy = 8..9)
+      // Central Grand Corridor star carpet tiles (gy = 8..9)
       for (let gx = 1; gx <= 22; gx++) {
         for (let gy = 8; gy <= 9; gy++) {
           const isCarpet = gx % 2 === 0;
@@ -597,7 +640,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             gx,
             gy,
             isCarpet ? '#581C87' : '#4C1D95',
-            'rgba(253, 224, 71, 0.25)'
+            'rgba(253, 224, 71, 0.2)',
+            'star_carpet'
           );
         }
       }
@@ -607,6 +651,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const prog = s.rooms[room.id];
         const stats = getRoomStats(s, room.id);
         const isSelected = selectedRef.current === room.id;
+        const roomTileKey =
+          room.kind === 'training'
+            ? 'lab_rune'
+            : room.kind === 'production'
+              ? 'star_carpet'
+              : 'stone_floor';
 
         // Room floor tiles
         for (let gy = room.rect.y1; gy <= room.rect.y2; gy++) {
@@ -621,7 +671,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               gx,
               gy,
               tileFill,
-              isSelected ? 'rgba(253, 224, 71, 0.65)' : 'rgba(255, 255, 255, 0.08)'
+              isSelected ? 'rgba(253, 224, 71, 0.7)' : 'rgba(255, 255, 255, 0.08)',
+              prog.unlocked ? roomTileKey : undefined
             );
           }
         }

@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 2,
+  "directions": [
+    "S",
+    "SW",
+    "W",
+    "NW",
+    "N",
+    "NE",
+    "E",
+    "SE"
+  ],
+  "directionIndex": {
+    "S": 0,
+    "SW": 1,
+    "W": 2,
+    "NW": 3,
+    "N": 4,
+    "NE": 5,
+    "E": 6,
+    "SE": 7
+  },
+  "students": {
+    "frameW": 128,
+    "frameH": 128,
+    "cols": 4,
+    "rows": 8,
+    "sheetW": 512,
+    "sheetH": 1024,
+    "footBaselineY": 122,
+    "anchorX": 64,
+    "anchorY": 122,
+    "fps": 7,
+    "variants": {
+      "starlight": "sprites/student_starlight_8dir.png",
+      "carbon": "sprites/student_carbon_8dir.png",
+      "hydrogen": "sprites/student_hydrogen_8dir.png",
+      "neon": "sprites/student_neon_8dir.png"
+    }
+  },
+  "teachers": {
+    "frameW": 128,
+    "frameH": 128,
+    "cols": 4,
+    "rows": 1,
+    "sheetW": 512,
+    "sheetH": 128,
+    "footBaselineY": 123,
+    "fps": 2.5,
+    "frames": [
+      "idle",
+      "explain",
+      "demo",
+      "praise"
+    ],
+    "roster": {
+      "claude": {
+        "sheet": "sprites/teacher_claude_sheet.png",
+        "portrait": "sprites/teacher_claude_portrait.png"
+      },
+      "chatgpt": {
+        "sheet": "sprites/teacher_chatgpt_sheet.png",
+        "portrait": "sprites/teacher_chatgpt_portrait.png"
+      }
+    }
+  },
+  "tiles": {
+    "stone_floor": {
+      "file": "tiles/tile_stone_floor.png",
+      "w": 256,
+      "h": 128
+    },
+    "star_carpet": {
+      "file": "tiles/tile_star_carpet.png",
+      "w": 256,
+      "h": 128
+    },
+    "lab_rune": {
+      "file": "tiles/tile_lab_rune.png",
+      "w": 256,
+      "h": 128
+    }
+  },
+  "props": {
+    "desk": {
+      "file": "tiles/prop_desk.png",
+      "w": 128,
+      "h": 128
+    },
+    "golem_bench": {
+      "file": "tiles/prop_golem_bench.png",
+      "w": 128,
+      "h": 128
+    },
+    "cauldron": {
+      "file": "tiles/prop_cauldron.png",
+      "w": 128,
+      "h": 128
+    },
+    "exam_podium": {
+      "file": "tiles/prop_exam_podium.png",
+      "w": 128,
+      "h": 128
+    },
+    "dorm_bed": {
+      "file": "tiles/prop_dorm_bed.png",
+      "w": 128,
+      "h": 128
+    },
+    "prod_portal": {
+      "file": "tiles/prop_prod_portal.png",
+      "w": 256,
+      "h": 256
+    }
+  }
+}
