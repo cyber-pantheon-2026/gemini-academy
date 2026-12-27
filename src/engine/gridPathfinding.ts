@@ -14,8 +14,8 @@ function buildWalkableGrid(): boolean[][] {
     Array.from({ length: GRID_W }, () => false)
   );
 
-  // Grand East-West Boulevard (gy = 25..27)
-  for (let gx = 2; gx <= 69; gx++) {
+  // Grand East-West Boulevard extending all the way to the map's NW edge (gx = 0..69, gy = 25..27)
+  for (let gx = 0; gx <= 69; gx++) {
     grid[25][gx] = true;
     grid[26][gx] = true;
     grid[27][gx] = true;

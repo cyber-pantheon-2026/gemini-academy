@@ -46,6 +46,7 @@ import {
   GROWTH_OUTPUT,
   GROWTH_SPEED,
   MIN_OFFLINE_POPUP_SECONDS,
+  SWIFT_SHOES_MAX_LEVEL,
   applyOfflineEarnings,
   computeBulkUpgrade,
   computeOfflineEarnings,
@@ -67,6 +68,8 @@ import {
   getRecipeUpgradeCost,
   getRoomStats,
   getSecondsUntilMidnight,
+  getSwiftShoesCost,
+  getSwiftShoesSpeedMult,
   isExamCharmActive,
   isOverclockActive,
   resolveDaylightPhase,
@@ -172,10 +175,28 @@ export default function App() {
     }, 2400);
   }, []);
 
-  // Load BGM manifest & subscribe to playback state
+  // Load BGM manifest, subscribe to playback state & auto-start 5-track sequential rotation on first user gesture!
   useEffect(() => {
-    academyAudio.loadTracksManifest();
-    return academyAudio.subscribe(() => setAudioTick((v) => v + 1));
+    academyAudio.loadTracksManifest().then(() => {
+      if (!saveRef.current.audio.muted && !academyAudio.getIsPlaying()) {
+        academyAudio.loadAndPlayTrack(saveRef.current.audio.currentTrackIndex || 0);
+      }
+    });
+    const unlockAutoplay = () => {
+      if (!saveRef.current.audio.muted && !academyAudio.getIsPlaying()) {
+        academyAudio.loadAndPlayTrack(saveRef.current.audio.currentTrackIndex || 0);
+      }
+      window.removeEventListener('pointerdown', unlockAutoplay);
+      window.removeEventListener('keydown', unlockAutoplay);
+    };
+    window.addEventListener('pointerdown', unlockAutoplay, { passive: true });
+    window.addEventListener('keydown', unlockAutoplay, { passive: true });
+    const unsub = academyAudio.subscribe(() => setAudioTick((v) => v + 1));
+    return () => {
+      unsub();
+      window.removeEventListener('pointerdown', unlockAutoplay);
+      window.removeEventListener('keydown', unlockAutoplay);
+    };
   }, []);
 
   // Sync audio settings into engine
@@ -278,19 +299,23 @@ export default function App() {
   const handleProductionDeploy = useCallback(
     (variantId: CatVariantId, gold: number, _earnedGem: boolean) => {
       academyAudio.playGraduate();
-      setSave((prev) => ({
-        ...prev,
-        gold: prev.gold + gold,
-        reputation: prev.reputation + 2,
-        totalGoldEarned: prev.totalGoldEarned + gold,
-        totalGraduates: prev.totalGraduates + 1,
-        variantGraduates: {
-          ...prev.variantGraduates,
-          [variantId]: (prev.variantGraduates[variantId] || 0) + 1,
-        },
-        lastSavedAt: Date.now(),
-        updatedAt: Date.now(),
-      }));
+      setSave((prev) => {
+        const daily = ensureDailyState(prev);
+        return {
+          ...prev,
+          gold: prev.gold + gold,
+          reputation: prev.reputation + 2,
+          totalGoldEarned: prev.totalGoldEarned + gold,
+          totalGraduates: prev.totalGraduates + 1,
+          dailyState: { ...daily, grads: (daily.grads || 0) + 1 },
+          variantGraduates: {
+            ...prev.variantGraduates,
+            [variantId]: (prev.variantGraduates[variantId] || 0) + 1,
+          },
+          lastSavedAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+      });
     },
     []
   );
@@ -313,22 +338,38 @@ export default function App() {
   const handleCollectOrb = useCallback(
     (gold: number, gems: number, label: string) => {
       academyAudio.playCoin();
-      setSave((prev) => {
-        const daily = ensureDailyState(prev);
-        return {
-          ...prev,
-          gold: prev.gold + gold,
-          gems: prev.gems + gems,
-          totalGoldEarned: prev.totalGoldEarned + gold,
-          totalOrbsCollected: (prev.totalOrbsCollected || 0) + 1,
-          dailyState: { ...daily, orbs: daily.orbs + 1 },
-          updatedAt: Date.now(),
-        };
-      });
+      setSave((prev) => ({
+        ...prev,
+        gold: prev.gold + gold,
+        gems: prev.gems + gems,
+        totalGoldEarned: prev.totalGoldEarned + gold,
+        totalOrbsCollected: (prev.totalOrbsCollected || 0) + 1,
+        updatedAt: Date.now(),
+      }));
       showToast(label);
     },
     [showToast]
   );
+
+  const handleUpgradeSwiftShoes = () => {
+    const lvl = save.swiftShoesLevel || 0;
+    if (lvl >= SWIFT_SHOES_MAX_LEVEL) return;
+    const cost = getSwiftShoesCost(lvl);
+    if (save.gold < cost) return;
+    academyAudio.playUpgrade();
+    setSave((prev) => {
+      const daily = ensureDailyState(prev);
+      return {
+        ...prev,
+        gold: prev.gold - cost,
+        swiftShoesLevel: (prev.swiftShoesLevel || 0) + 1,
+        totalUpgradesBought: (prev.totalUpgradesBought || 0) + 1,
+        dailyState: { ...daily, upgrades: daily.upgrades + 1 },
+        updatedAt: Date.now(),
+      };
+    });
+    showToast(`👟 ${copy.swiftShoesTitle} Lv.${lvl + 1}!`);
+  };
 
   const handleUnlockWing = (wingId: WingId) => {
     const wing = WING_MAP[wingId];
@@ -504,15 +545,25 @@ export default function App() {
     });
   };
 
-  // Faculty Hire / Upgrade / Assign to Room
+  // Faculty Hire / Upgrade (v2.4: BOTH Hire & Upgrade spend Star Gems 💎; ONLY teaching/exam rooms allowed!)
   const handleUpgradeFaculty = (id: FacultyId) => {
     const lvl = save.faculty[id] || 0;
     const cost = getFacultyUpgradeCost(save, id);
+    if (save.gems < cost) return;
+    academyAudio.playUpgrade();
     if (lvl === 0) {
-      if (save.gems < cost) return;
-      academyAudio.playUpgrade();
+      // Auto-assign ONLY if an eligible unlocked teaching/exam room is unoccupied; otherwise start Idle!
+      const occupied = new Set(Object.values(save.facultyAssignments).filter(Boolean));
       const specialty = FACULTY_MAP[id].specialtyRoom;
-      const autoRoom = save.rooms[specialty].unlocked ? specialty : 'pretraining';
+      const eligibleRooms = ROOMS.filter(
+        (r) =>
+          (r.kind === 'training' || r.kind === 'exam') &&
+          save.unlockedWings.includes(r.wingId) &&
+          save.rooms[r.id]?.unlocked &&
+          !occupied.has(r.id)
+      );
+      const autoRoom =
+        eligibleRooms.find((r) => r.id === specialty)?.id ?? eligibleRooms[0]?.id ?? null;
       setSave((prev) => ({
         ...prev,
         gems: prev.gems - cost,
@@ -521,11 +572,9 @@ export default function App() {
         updatedAt: Date.now(),
       }));
     } else {
-      if (save.gold < cost) return;
-      academyAudio.playUpgrade();
       setSave((prev) => ({
         ...prev,
-        gold: prev.gold - cost,
+        gems: prev.gems - cost,
         faculty: { ...prev.faculty, [id]: lvl + 1 },
         updatedAt: Date.now(),
       }));
@@ -951,12 +1000,50 @@ export default function App() {
           </div>
           <div className="inspector-stats" style={{ marginTop: 10 }}>
             <div className="stat-row">
-              <span>{copy.charStamina}</span>
-              <strong>{inspectedChar.stamina ?? 100}%</strong>
+              <span>{copy.charRace}</span>
+              <strong>
+                {inspectedChar.variantId
+                  ? pickText(CAT_VARIANT_MAP[inspectedChar.variantId].houseTitle, locale)
+                  : '—'}
+              </strong>
+            </div>
+            <div className="stat-row">
+              <span>{copy.charDestination}</span>
+              <strong>
+                {ROOM_MAP[inspectedChar.roomId]
+                  ? `${ROOM_MAP[inspectedChar.roomId].icon} ${pickText(ROOM_MAP[inspectedChar.roomId].name, locale)}`
+                  : '—'}
+              </strong>
             </div>
             <div className="stat-row">
               <span>{copy.charIq}</span>
               <strong>{inspectedChar.iq ?? 120}</strong>
+            </div>
+            <div className="milestone-box" style={{ marginBottom: 0 }}>
+              <div className="milestone-row">
+                <span>⚡ {copy.charStamina}</span>
+                <strong>{inspectedChar.stamina ?? 100}%</strong>
+              </div>
+              <div className="quest-bar">
+                <div style={{ width: `${Math.min(100, inspectedChar.stamina ?? 100)}%` }} />
+              </div>
+            </div>
+            <div className="milestone-box" style={{ marginBottom: 0 }}>
+              <div className="milestone-row">
+                <span>💢 {copy.charImpatience}</span>
+                <strong>{inspectedChar.impatiencePct ?? 0}%</strong>
+              </div>
+              <div className="quest-bar">
+                <div
+                  style={{
+                    width: `${Math.min(100, inspectedChar.impatiencePct ?? 0)}%`,
+                    background:
+                      (inspectedChar.impatiencePct ?? 0) >= 70
+                        ? 'linear-gradient(90deg, #ef4444, #f97316)'
+                        : undefined,
+                  }}
+                />
+              </div>
             </div>
             {inspectedChar.kind === 'student' && typeof inspectedChar.id === 'number' && (
               <button
@@ -1201,7 +1288,7 @@ export default function App() {
                       >
                         <span>
                           {seatBulk.count > 0
-                            ? `${copy.upgradeSeatBtn} (+${seatBulk.count})`
+                            ? `${selectedDef.id === 'admissions' ? copy.upgradeCounterBtn : copy.upgradeSeatBtn} (+${seatBulk.count})`
                             : copy.maxSeatsReached}
                         </span>
                         {seatBulk.count > 0 && <b>{formatNumber(seatBulk.totalCost)} G</b>}
@@ -1314,9 +1401,43 @@ export default function App() {
           </div>
 
           <div className="drawer-body">
-            {/* Arcane Shop Tab: Relics, Boosts & Rare Cat Summons */}
+            {/* Arcane Shop Tab: Permanent Swift Shoes, Relics & Boosts */}
             {activeTab === 'shop' && (
               <div className="drawer-grid-wrap">
+                {/* Permanent Campus Walk Speed Upgrade: Starlight Swift Shoes (Lv.1-10) */}
+                {(() => {
+                  const shoeLvl = save.swiftShoesLevel || 0;
+                  const maxed = shoeLvl >= SWIFT_SHOES_MAX_LEVEL;
+                  const shoeCost = getSwiftShoesCost(shoeLvl);
+                  const multPct = Math.round((getSwiftShoesSpeedMult(shoeLvl) - 1) * 100);
+                  return (
+                    <div className="prestige-card" data-testid="swift-shoes-card">
+                      <div>
+                        <div className="prestige-eyebrow">
+                          👟 {copy.swiftShoesTitle} · Lv.{shoeLvl}/{SWIFT_SHOES_MAX_LEVEL} (+{multPct}%)
+                        </div>
+                        <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#e2e8f0' }}>
+                          {copy.swiftShoesDesc}
+                        </p>
+                      </div>
+                      {maxed ? (
+                        <div className="max-badge">{copy.swiftShoesMaxed}</div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="action-btn gold"
+                          disabled={save.gold < shoeCost}
+                          data-testid="upgrade-swift-shoes-btn"
+                          onClick={handleUpgradeSwiftShoes}
+                        >
+                          <span>{copy.swiftShoesUpgradeBtn} → Lv.{shoeLvl + 1}</span>
+                          <b>{formatNumber(shoeCost)} G</b>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 <h3 className="shop-section-title">🏛️ {copy.shopRelicsTitle}</h3>
                 <div className="card-grid">
                   {ARCANE_RELICS.map((relic) => {
@@ -1523,15 +1644,21 @@ export default function App() {
               </div>
             )}
 
-            {/* 3. Faculty Hire, Upgrade & Room Assignment */}
+            {/* 3. Faculty Hire, Gem Upgrade & Classroom-Only Assignment (with Idle state!) */}
             {activeTab === 'faculty' && (
               <div className="card-grid">
                 {FACULTY_LIST.map((prof) => {
                   const lvl = save.faculty[prof.id] || 0;
                   const cost = getFacultyUpgradeCost(save, prof.id);
                   const isHire = lvl === 0;
-                  const canAfford = isHire ? save.gems >= cost : save.gold >= cost;
+                  const canAfford = save.gems >= cost;
                   const assignedRoom = save.facultyAssignments[prof.id] ?? null;
+                  const assignableRooms = ROOMS.filter(
+                    (r) =>
+                      (r.kind === 'training' || r.kind === 'exam') &&
+                      save.unlockedWings.includes(r.wingId) &&
+                      save.rooms[r.id]?.unlocked
+                  );
                   return (
                     <div key={prof.id} className="mgmt-card">
                       <div className="mgmt-card-top">
@@ -1548,7 +1675,14 @@ export default function App() {
                           </span>
                         )}
                         <div>
-                          <h4>{pickText(prof.name, locale)}</h4>
+                          <h4>
+                            {pickText(prof.name, locale)}{' '}
+                            {lvl > 0 && !assignedRoom && (
+                              <span className="ach-done-pill" style={{ background: 'rgba(148,163,184,0.22)', color: '#cbd5e1', borderColor: 'rgba(148,163,184,0.45)', marginLeft: 4 }}>
+                                💤 {copy.facultyIdleBadge}
+                              </span>
+                            )}
+                          </h4>
                           <small>
                             {pickText(prof.roleTitle, locale)}
                             {lvl > 0 ? ` · Lv.${lvl}` : ''}
@@ -1572,8 +1706,8 @@ export default function App() {
                               )
                             }
                           >
-                            <option value="">{copy.facultyUnassigned}</option>
-                            {ROOMS.filter((r) => save.rooms[r.id].unlocked).map((r) => (
+                            <option value="">💤 {copy.facultyIdleBadge}</option>
+                            {assignableRooms.map((r) => (
                               <option key={r.id} value={r.id}>
                                 {r.icon} {pickText(r.name, locale)}
                               </option>
@@ -1584,12 +1718,12 @@ export default function App() {
 
                       <button
                         type="button"
-                        className={`action-btn ${isHire ? 'gem' : 'primary'} compact`}
+                        className="action-btn gem compact"
                         disabled={!canAfford}
                         onClick={() => handleUpgradeFaculty(prof.id)}
                       >
                         {isHire ? copy.facultyHireBtn : copy.facultyUpgradeBtn} (
-                        {formatNumber(cost)} {isHire ? '💎' : 'G'})
+                        {formatNumber(cost)} 💎)
                       </button>
                     </div>
                   );

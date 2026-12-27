@@ -16,6 +16,7 @@ import {
   getExamPassRate,
   getRelicBonuses,
   getRoomStats,
+  getSwiftShoesSpeedMult,
   isOverclockActive,
 } from '../engine/simulation';
 import { spriteAnimator } from '../engine/spriteAnimator';
@@ -65,7 +66,17 @@ interface CampusCanvasProps {
 
 const TILE_W = 56;
 const TILE_H = 28;
-const FOREST_PAD = 10;
+const FOREST_PAD = 4; // Trimmed excessive NW empty grass so Forest Boulevard reaches the map edge cleanly!
+const CHUNK_SIZE = 1024;
+
+const AGENT_ROLES = [
+  'scout', 'weaver', 'runner', 'sage', 'coder', 'spark', 'alchemist', 'oracle', 'bard', 'warden',
+];
+
+function makeAgentCodename(variantId: CatVariantId, idNum: number): string {
+  const role = AGENT_ROLES[idNum % AGENT_ROLES.length];
+  return `${variantId}-${role}-${String(idNum).padStart(2, '0')}`;
+}
 
 export function gridToIso(gx: number, gy: number): { x: number; y: number } {
   return {
@@ -101,14 +112,14 @@ function buildOutdoorForest(): ForestDecorItem[] {
   const items: ForestDecorItem[] = [];
   const isInsideCastle = (gx: number, gy: number) =>
     gx >= 1 && gx <= GRID_W - 2 && gy >= 1 && gy <= GRID_H - 2;
+  const isOnForestRoad = (gx: number, gy: number) => gx >= 0 && gx <= 14 && gy >= 24 && gy <= 28;
 
   for (let gy = -FOREST_PAD; gy <= GRID_H + FOREST_PAD; gy += 2) {
-    for (let gx = -FOREST_PAD; gx <= GRID_W + FOREST_PAD; gx += 2) {
-      if (isInsideCastle(gx, gy)) continue;
-      // Pseudo-random deterministic scatter
+    for (let gx = 0; gx <= GRID_W + FOREST_PAD; gx += 2) {
+      if (isInsideCastle(gx, gy) || isOnForestRoad(gx, gy)) continue;
       const hash = Math.abs(Math.sin(gx * 12.9898 + gy * 78.233) * 43758.5453) % 1;
       const nearBorder =
-        gx >= -2 && gx <= GRID_W + 1 && gy >= -2 && gy <= GRID_H + 1;
+        gx >= 0 && gx <= GRID_W + 1 && gy >= -2 && gy <= GRID_H + 1;
       if (nearBorder) {
         if ((gx + gy) % 4 === 0) {
           items.push({ gx, gy, kind: 'hedge_flower' });
@@ -409,12 +420,55 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     const routeStudentToRoom = (st: StudentAgent, roomId: RoomId, s: AcademySave) => {
       const room = ROOM_MAP[roomId];
       const stats = getRoomStats(s, roomId);
-      const seatIdx = Math.floor(Math.random() * Math.max(1, stats.seats));
-      const seat = room.seatSlots[seatIdx % room.seatSlots.length];
-      // Stand/sit cleanly at front edge of desk (+0.38, +0.38) so depth sort ALWAYS puts student in front of desk!
-      const standTarget = { gx: seat.gx + 0.35, gy: seat.gy + 0.35 };
+      const cap = Math.min(stats.seats, room.seatSlots.length);
+      // Strictly pick an UNOCCUPIED seat index so two students NEVER stack on the same desk/counter!
+      const taken = new Set(
+        studentsRef.current
+          .filter(
+            (o) =>
+              o.id !== st.id &&
+              o.roomId === roomId &&
+              (o.stage === 'training' ||
+                o.stage === 'examining' ||
+                o.stage === 'resting' ||
+                o.stage === 'deploying' ||
+                o.stage === 'walking')
+          )
+          .map((o) => o.seatIndex)
+      );
+      let freeIdx = -1;
+      for (let i = 0; i < cap; i++) {
+        if (!taken.has(i)) {
+          freeIdx = i;
+          break;
+        }
+      }
+
       st.roomId = roomId;
-      st.seatIndex = seatIdx;
+      st.progress = 0;
+      st.durationSec = stats.durationSec;
+
+      if (freeIdx === -1) {
+        // Room full -> route straight into an ordered non-overlapping physical queue slot!
+        const qPeers = studentsRef.current.filter(
+          (o) => o.id !== st.id && o.roomId === roomId && o.stage === 'queuing'
+        );
+        const qIdx = qPeers.length;
+        const qSlot = getRoomQueueSlot(room, qIdx);
+        st.seatIndex = -1;
+        st.queueSlotIndex = qIdx;
+        st.waitSec = 0;
+        st.stage = 'queuing';
+        st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: Math.round(qSlot.gx), gy: Math.round(qSlot.gy) });
+        return;
+      }
+
+      const seat = room.seatSlots[freeIdx % room.seatSlots.length];
+      // Stand/sit cleanly at front edge of desk/counter (+0.35, +0.35) so Painter Sort puts student in front!
+      const standTarget = { gx: seat.gx + 0.35, gy: seat.gy + 0.35 };
+      st.seatIndex = freeIdx;
+      st.queueSlotIndex = undefined;
+      st.waitSec = 0;
       const gridPath = findGridPath({ gx: st.gx, gy: st.gy }, seat);
       if (gridPath.length > 0) {
         gridPath[gridPath.length - 1] = standTarget;
@@ -423,32 +477,45 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       }
       st.path = gridPath;
       st.stage = 'walking';
-      st.progress = 0;
-      st.durationSec = stats.durationSec;
     };
 
-    // Compute physical non-overlapping queue slot outside a room's door (0.85 tile spacing!)
-    const getRoomQueueSlot = (room: RoomDef, queueIndex: number): { gx: number; gy: number; faceDir: StudentAgent['dir'] } => {
+    // Strict 1-tile-per-student non-overlapping physical queue slots (1.05 tile spacing!)
+    const getRoomQueueSlot = (
+      room: RoomDef,
+      queueIndex: number
+    ): { gx: number; gy: number; faceDir: StudentAgent['dir'] } => {
+      if (room.kind === 'admissions') {
+        // Neat check-in line right in front of the primary counter inside Admissions Hall, bending along aisle!
+        const c0 = room.seatSlots[0];
+        if (queueIndex < 3) {
+          return { gx: c0.gx + 0.35, gy: c0.gy + 1.45 + queueIndex * 1.05, faceDir: 'NW' };
+        }
+        return {
+          gx: c0.gx + 0.35 - (queueIndex - 2) * 1.05,
+          gy: c0.gy + 1.45 + 2 * 1.05,
+          faceDir: 'E',
+        };
+      }
       const isSouthDoor = room.door.gy >= room.rect.y2;
-      const outY = isSouthDoor ? room.door.gy + 0.85 : room.door.gy - 0.85;
+      const outY = isSouthDoor ? room.door.gy + 1.0 : room.door.gy - 1.0;
       const rowOffset = Math.floor(queueIndex / 5);
       const colOffset = queueIndex % 5;
       return {
-        gx: room.door.gx - 0.85 * colOffset,
-        gy: outY + (isSouthDoor ? 0.65 * rowOffset : -0.65 * rowOffset),
+        gx: room.door.gx - 1.05 * colOffset,
+        gy: outY + (isSouthDoor ? 1.05 * rowOffset : -1.05 * rowOffset),
         faceDir: isSouthDoor ? 'N' : 'S',
       };
     };
 
-    // Seed 3 initial freshmen walking cleanly along the open Forest Boulevard -> Grand Entrance Foyer -> Admissions!
+    // Seed 4 initial freshmen walking cleanly from the map's NW edge along the Forest Stone Boulevard -> Admissions (shows neat 1-counter queue right away!)
     if (studentsRef.current.length === 0) {
-      const starters: CatVariantId[] = ['starlight', 'carbon', 'hydrogen'];
+      const starters: CatVariantId[] = ['starlight', 'carbon', 'hydrogen', 'neon'];
       starters.forEach((v, i) => {
-        const startPt = { gx: 6 + i * 3.0, gy: 26 };
+        const startPt = { gx: 8 + i * 2.5, gy: 26 };
         const idNum = nextIdRef.current++;
         const st: StudentAgent = {
           id: idNum,
-          codeName: `GM-${String(100 + idNum)}`,
+          codeName: makeAgentCodename(v, idNum),
           variantId: v,
           gx: startPt.gx,
           gy: startPt.gy,
@@ -456,14 +523,14 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           walkCycle: i * 0.25,
           path: [],
           roomId: 'admissions',
-          seatIndex: i % 2,
+          seatIndex: 0,
           stage: 'walking',
           completedCourses: 0,
           stamina: 95,
           iq: 110 + ((i * 9) % 35),
           petBoostSec: 0,
           progress: 0,
-          durationSec: 5.5,
+          durationSec: 6.5,
           waitSec: 0,
           hasWizardHat: false,
         };
@@ -472,15 +539,108 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       });
     }
 
-    if (orbsRef.current.length === 0) {
-      orbsRef.current.push(
-        { id: nextIdRef.current++, gx: 31, gy: 26, kind: 'mana_orb', rewardGold: 18, rewardGems: 1, age: 0 },
-        { id: nextIdRef.current++, gx: 37, gy: 26, kind: 'dried_fish', rewardGold: 24, rewardGems: 0, age: 0 }
-      );
+    // Offscreen 1024x1024 Static Terrain Chunk Cache (cuts zoomed-out floor drawImage calls from ~4,800 -> <= 12 per frame!)
+    interface TerrainChunk {
+      cx: number;
+      cy: number;
+      canvas: HTMLCanvasElement;
     }
+    let cachedChunks: TerrainChunk[] = [];
+    let cachedTerrainKey = '';
+    let tileVersion = 0;
+    const unsubTile = spriteAnimator.onTileLoaded(() => {
+      tileVersion += 1;
+    });
+
+    const bakeTerrainChunks = (s: AcademySave, dl: DaylightPhase) => {
+      const skyNow = SKY_BACKDROPS[dl];
+      const map = new Map<string, { cx: number; cy: number; canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }>();
+
+      const getChunk = (wx: number, wy: number) => {
+        const cx = Math.floor(wx / CHUNK_SIZE);
+        const cy = Math.floor(wy / CHUNK_SIZE);
+        const k = `${cx},${cy}`;
+        let entry = map.get(k);
+        if (!entry) {
+          const c = document.createElement('canvas');
+          c.width = CHUNK_SIZE;
+          c.height = CHUNK_SIZE;
+          const cctx = c.getContext('2d')!;
+          cctx.translate(-cx * CHUNK_SIZE, -cy * CHUNK_SIZE);
+          entry = { cx, cy, canvas: c, ctx: cctx };
+          map.set(k, entry);
+        }
+        return entry;
+      };
+
+      for (let gy = -FOREST_PAD; gy <= GRID_H + FOREST_PAD; gy++) {
+        for (let gx = 0; gx <= GRID_W + FOREST_PAD; gx++) {
+          const p = gridToIso(gx, gy);
+          // Determine tile style once during baking
+          const isForestBoulevard = gy >= 25 && gy <= 27 && gx >= 0 && gx <= 13;
+          const isGrandFoyerCarpet = gy >= 25 && gy <= 27 && gx >= 14 && gx <= 21;
+          const isGrandFoyerFloor = gx >= 14 && gx <= 21 && gy >= 21 && gy <= 31;
+          const isInsideCastleFootprint = gx >= 21 && gx <= 69 && gy >= 2 && gy <= 51;
+          const isCastleCorridor =
+            isGrandFoyerCarpet ||
+            (isInsideCastleFootprint &&
+              ((gy >= 25 && gy <= 27) ||
+                (gy >= 15 && gy <= 17) ||
+                (gy >= 35 && gy <= 37) ||
+                (gx >= 21 && gx <= 22) ||
+                (gx >= 46 && gx <= 47) ||
+                (gy === 44 && gx >= 47)));
+
+          let fill = (gx + gy) % 2 === 0 ? skyNow.lawnA : skyNow.lawnB;
+          let stroke: string | undefined = undefined;
+          let tileKey: string | undefined = 'meadow_grass';
+
+          if (isCastleCorridor) {
+            fill = '#581C87';
+            stroke = 'rgba(253,224,71,0.14)';
+            tileKey = 'star_carpet';
+          } else {
+            const room = ROOMS.find(
+              (r) => gx >= r.rect.x1 && gx <= r.rect.x2 && gy >= r.rect.y1 && gy <= r.rect.y2
+            );
+            if (room) {
+              const wingUnlocked = s.unlockedWings.includes(room.wingId);
+              const isRoomActive = wingUnlocked && Boolean(s.rooms[room.id]?.unlocked);
+              fill = !isRoomActive ? '#1C173B' : (gx + gy) % 2 === 0 ? room.floorA : room.floorB;
+              stroke = 'rgba(255,255,255,0.06)';
+              tileKey =
+                room.kind === 'training'
+                  ? 'lab_rune'
+                  : room.kind === 'production'
+                    ? 'star_carpet'
+                    : 'stone_floor';
+            } else if (isForestBoulevard || isGrandFoyerFloor || isInsideCastleFootprint) {
+              fill = '#6B5E52';
+              stroke = 'rgba(253,224,71,0.08)';
+              tileKey = 'stone_floor';
+            }
+          }
+
+          // Draw tile into every chunk its 56x28 bounding box touches (seamless chunk borders!)
+          const xMin = Math.floor((p.x - TILE_W / 2) / CHUNK_SIZE);
+          const xMax = Math.floor((p.x + TILE_W / 2) / CHUNK_SIZE);
+          const yMin = Math.floor((p.y - TILE_H / 2) / CHUNK_SIZE);
+          const yMax = Math.floor((p.y + TILE_H / 2) / CHUNK_SIZE);
+          for (let cy = yMin; cy <= yMax; cy++) {
+            for (let cx = xMin; cx <= xMax; cx++) {
+              const ch = getChunk(cx * CHUNK_SIZE + 1, cy * CHUNK_SIZE + 1);
+              drawIsoTile(ch.ctx, gx, gy, fill, stroke, tileKey);
+            }
+          }
+        }
+      }
+
+      cachedChunks = Array.from(map.values()).map(({ cx, cy, canvas: c }) => ({ cx, cy, canvas: c }));
+    };
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Cap DPR at 1.5 for rock-solid 60 FPS even on 2x/3x Retina displays when zoomed out!
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const rect = canvas.getBoundingClientRect();
       canvas.width = Math.max(300, Math.floor(rect.width * dpr));
       canvas.height = Math.max(300, Math.floor(rect.height * dpr));
@@ -515,9 +675,9 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const idNum = nextIdRef.current++;
         const st: StudentAgent = {
           id: idNum,
-          codeName: `GM-${String(100 + idNum)}`,
+          codeName: makeAgentCodename(variantId, idNum),
           variantId,
-          gx: 4.5,
+          gx: 0.2,
           gy: 26,
           dir: 'E',
           walkCycle: 0,
@@ -542,26 +702,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         }
       }
 
-      // 2. Spawn floating Mana Orbs / Wild Dried Fish along unlocked boulevard
-      orbTimerRef.current += dt;
-      if (orbTimerRef.current >= 11 && orbsRef.current.length < 4) {
-        orbTimerRef.current = 0;
-        const spots: Array<[number, number]> = [
-          [26, 26], [31, 26], [36, 26], [42, 26], [34, 25],
-        ];
-        const spot = spots[Math.floor(Math.random() * spots.length)];
-        const isFish = Math.random() < 0.55;
-        orbsRef.current.push({
-          id: nextIdRef.current++,
-          gx: spot[0],
-          gy: spot[1],
-          kind: isFish ? 'dried_fish' : 'mana_orb',
-          rewardGold: Math.round((16 + s.headmasterRank * 14) * relics.tuitionMult),
-          rewardGems: isFish ? 0 : 1,
-          age: 0,
-        });
-      }
-      for (const orb of orbsRef.current) orb.age += dt;
+      // 2. Floating yellow-ring collectibles permanently removed in v2.4 for clean immersion!
+      orbsRef.current = [];
 
       // 3. Snack Bar periodic visual revenue (balanced!)
       if (s.rooms.lounge?.unlocked) {
@@ -598,8 +740,9 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             const dx = wp.gx - st.gx;
             const dy = wp.gy - st.gy;
             const dist = Math.hypot(dx, dy);
-            // Cozy, readable leisurely walking pace (~1.45 tiles/sec)
-            const speed = 1.45 * relics.speedMult * overclock * personalBoost;
+            // v2.4 Relaxed base walking pace (~0.95 tiles/sec) upgraded via Arcane Shop Swift Shoes!
+            const shoesMult = getSwiftShoesSpeedMult(s.swiftShoesLevel || 0);
+            const speed = 0.95 * shoesMult * relics.speedMult * overclock * personalBoost;
             st.dir = vectorToDir8(dx, dy);
             st.walkCycle += dt * personalBoost;
             if (dist <= speed * dt) {
@@ -666,7 +809,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           const dy = slot.gy - st.gy;
           const dist = Math.hypot(dx, dy);
           if (dist > 0.08) {
-            const qSpeed = 1.45 * personalBoost;
+            const qSpeed = 0.95 * getSwiftShoesSpeedMult(s.swiftShoesLevel || 0) * personalBoost;
             st.dir = vectorToDir8(dx, dy);
             st.walkCycle += dt * personalBoost;
             st.gx += (dx / dist) * Math.min(dist, qSpeed * dt);
@@ -819,97 +962,49 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       const isIsoVisible = (ix: number, iy: number, pad = 90) =>
         ix >= viewMinX - pad && ix <= viewMaxX + pad && iy >= viewMinY - pad && iy <= viewMaxY + pad;
 
-      // Grid bounds from 4 viewport corners for fast tile culling!
-      const cTL = isoToGrid(viewMinX, viewMinY);
-      const cTR = isoToGrid(viewMaxX, viewMinY);
-      const cBL = isoToGrid(viewMinX, viewMaxY);
-      const cBR = isoToGrid(viewMaxX, viewMaxY);
-      const minGx = Math.max(-FOREST_PAD, Math.floor(Math.min(cTL.gx, cTR.gx, cBL.gx, cBR.gx)) - 2);
-      const maxGx = Math.min(GRID_W + FOREST_PAD, Math.ceil(Math.max(cTL.gx, cTR.gx, cBL.gx, cBR.gx)) + 2);
-      const minGy = Math.max(-FOREST_PAD, Math.floor(Math.min(cTL.gy, cTR.gy, cBL.gy, cBR.gy)) - 2);
-      const maxGy = Math.min(GRID_H + FOREST_PAD, Math.ceil(Math.max(cTL.gy, cTR.gy, cBL.gy, cBR.gy)) + 2);
+      // 1. ULTRA-FAST OFFSCREEN BAKED TERRAIN CHUNKS (<= 12 drawImage calls even at 0.22x full zoom -> 60 FPS!)
+      const terrainKey = `${daylightRef.current}|${s.unlockedWings.join(',')}|${Object.values(s.rooms)
+        .map((r) => (r.unlocked ? '1' : '0'))
+        .join('')}|${tileVersion}`;
+      if (terrainKey !== cachedTerrainKey || cachedChunks.length === 0) {
+        bakeTerrainChunks(s, daylightRef.current);
+        cachedTerrainKey = terrainKey;
+      }
 
       ctx.save();
       ctx.translate(width / 2, height / 2);
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.worldX, -cam.worldY);
 
-      // 1. Seamless Castle Interior Floors + Outer Forest Meadow (ZERO grass gaps inside the castle!)
-      for (let gy = minGy; gy <= maxGy; gy++) {
-        for (let gx = minGx; gx <= maxGx; gx++) {
-          const p = gridToIso(gx, gy);
-          if (!isIsoVisible(p.x, p.y, 40)) continue;
+      for (const ch of cachedChunks) {
+        const x0 = ch.cx * CHUNK_SIZE;
+        const y0 = ch.cy * CHUNK_SIZE;
+        if (x0 + CHUNK_SIZE < viewMinX || x0 > viewMaxX || y0 + CHUNK_SIZE < viewMinY || y0 > viewMaxY) {
+          continue;
+        }
+        ctx.drawImage(ch.canvas, x0, y0);
+      }
 
-          // Open Forest Stone Boulevard leading straight into Grand Entrance Foyer (gx = 2..13, gy = 25..27)
-          const isForestBoulevard = gy >= 25 && gy <= 27 && gx >= 2 && gx <= 13;
-          // Grand Entrance Foyer floor (gx = 14..21, gy = 21..31)
-          const isGrandFoyerCarpet = gy >= 25 && gy <= 27 && gx >= 14 && gx <= 21;
-          const isGrandFoyerFloor = gx >= 14 && gx <= 21 && gy >= 21 && gy <= 31;
-
-          // Entire unified Castle Footprint (gx = 21..69, gy = 2..51): ZERO grass allowed inside!
-          const isInsideCastleFootprint = gx >= 21 && gx <= 69 && gy >= 2 && gy <= 51;
-
-          const isCastleCorridor =
-            isGrandFoyerCarpet ||
-            (isInsideCastleFootprint &&
-              ((gy >= 25 && gy <= 27) ||
-                (gy >= 15 && gy <= 17) ||
-                (gy >= 35 && gy <= 37) ||
-                (gx >= 21 && gx <= 22) ||
-                (gx >= 46 && gx <= 47) ||
-                (gy === 44 && gx >= 47)));
-
-          if (isCastleCorridor) {
-            drawIsoTile(ctx, gx, gy, '#581C87', 'rgba(253,224,71,0.14)', 'star_carpet');
-            continue;
-          }
-
-          // Check if inside ANY room (unlocked OR dimmed unlit locked wing!)
-          const room = ROOMS.find(
-            (r) =>
-              gx >= r.rect.x1 &&
-              gx <= r.rect.x2 &&
-              gy >= r.rect.y1 &&
-              gy <= r.rect.y2
-          );
-          if (room) {
-            const wingUnlocked = s.unlockedWings.includes(room.wingId);
-            const isRoomActive = wingUnlocked && Boolean(s.rooms[room.id]?.unlocked);
-            const roomTileKey =
-              room.kind === 'training'
-                ? 'lab_rune'
-                : room.kind === 'production'
-                  ? 'star_carpet'
-                  : 'stone_floor';
-            drawIsoTile(
-              ctx,
-              gx,
-              gy,
-              !isRoomActive ? '#1C173B' : (gx + gy) % 2 === 0 ? room.floorA : room.floorB,
-              wingUnlocked && selectedRef.current === room.id
-                ? 'rgba(253,224,71,0.85)'
-                : wingUnlocked && hoveredRoomRef.current === room.id
-                  ? 'rgba(253,224,71,0.42)'
-                  : 'rgba(255,255,255,0.06)',
-              roomTileKey
-            );
-            continue;
-          }
-
-          if (isForestBoulevard || isGrandFoyerFloor || isInsideCastleFootprint) {
-            drawIsoTile(ctx, gx, gy, '#6B5E52', 'rgba(253,224,71,0.08)', 'stone_floor');
-            continue;
-          }
-
-          // Outdoor Meadow Grass ONLY outside the unified castle perimeter!
-          drawIsoTile(
-            ctx,
-            gx,
-            gy,
-            (gx + gy) % 2 === 0 ? sky.lawnA : sky.lawnB,
-            undefined,
-            'meadow_grass'
-          );
+      // Subtle selected/hovered room floor outline overlay
+      const highlightRoomId = selectedRef.current ?? hoveredRoomRef.current;
+      if (highlightRoomId) {
+        const hr = ROOM_MAP[highlightRoomId];
+        if (hr && s.unlockedWings.includes(hr.wingId)) {
+          const p0 = gridToIso(hr.rect.x1 - 0.5, hr.rect.y1 - 0.5);
+          const p1 = gridToIso(hr.rect.x2 + 0.5, hr.rect.y1 - 0.5);
+          const p2 = gridToIso(hr.rect.x2 + 0.5, hr.rect.y2 + 0.5);
+          const p3 = gridToIso(hr.rect.x1 - 0.5, hr.rect.y2 + 0.5);
+          ctx.save();
+          ctx.strokeStyle = selectedRef.current === highlightRoomId ? 'rgba(253,224,71,0.85)' : 'rgba(253,224,71,0.42)';
+          ctx.lineWidth = selectedRef.current === highlightRoomId ? 2.4 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.lineTo(p3.x, p3.y);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.restore();
         }
       }
 
@@ -961,16 +1056,22 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const bookshelfImg = spriteAnimator.getPropImage('bookshelf');
         const podiumImg = spriteAnimator.getPropImage('exam_podium');
 
-        // Grand Stone Archway at Foyer Entrance (gx=14, gy=26; 256x256, anchorX=128, anchorY=250 -> transparent walk-through!)
+        // Grand Isometric 2:1 Diagonal Stone Archway at Foyer Entrance (gx=14, gy=26; 256x256, anchorX=135, anchorY=225 -> straddles boulevard cleanly!)
         const archP = gridToIso(14, 26);
-        if (isIsoVisible(archP.x, archP.y, 160)) {
+        if (isIsoVisible(archP.x, archP.y, 180)) {
           drawables.push({
             depth: computePainterDepth(14, 26, 2),
             draw: () => {
               if (foyerArchImg) {
-                const aw = 148;
-                const ah = 148;
-                ctx.drawImage(foyerArchImg, archP.x - aw / 2, archP.y - ah * (250 / 256), aw, ah);
+                const aw = 164;
+                const ah = 164;
+                ctx.drawImage(
+                  foyerArchImg,
+                  archP.x - aw * (135 / 256),
+                  archP.y - ah * (225 / 256),
+                  aw,
+                  ah
+                );
               }
             },
           });
@@ -1028,7 +1129,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           });
         }
 
-        // Foyer Door Attendants (迎賓服務人員) standing warmly beside the Grand Arch!
+        // Foyer Door Attendants (迎賓服務人員) standing calmly beside the Grand Arch (action='idle' -> ZERO stuck walk loop!)
         const attendants: Array<{ gx: number; gy: number; variant: CatVariantId; dir: StudentAgent['dir'] }> = [
           { gx: 15.2, gy: 24.4, variant: 'starlight', dir: 'W' },
           { gx: 15.2, gy: 27.6, variant: 'helium', dir: 'NW' },
@@ -1045,7 +1146,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               ctx.beginPath();
               ctx.ellipse(0, 3, 11, 5.5, 0, 0, Math.PI * 2);
               ctx.fill();
-              spriteAnimator.drawStudent(ctx, att.variant, att.dir, nowSec * 0.6, false, 'celebrate', 42);
+              spriteAnimator.drawStudent(ctx, att.variant, att.dir, 0, false, 'idle', 42);
               ctx.restore();
             },
           });
@@ -1067,11 +1168,18 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const wallPaintNE = spriteAnimator.getArchImage('wall_painting_ne');
         const wallDoorNE = spriteAnimator.getArchImage('wall_doorway_ne');
         const wallDoorNW = spriteAnimator.getArchImage('wall_doorway_nw');
+        const wallDoorOpenNE = spriteAnimator.getArchImage('wall_doorway_open_ne') ?? wallDoorNE;
+        const wallDoorOpenNW = spriteAnimator.getArchImage('wall_doorway_open_nw') ?? wallDoorNW;
         const pillarImg = spriteAnimator.getArchImage('prop_pillar');
 
-        // Exact 2-tile Isometric Wall Segment Stitching (S = 2 * TILE_W/2 = 56px, wallFaceH = 28px -> 100% seamless corner lock!)
-        const SEG = 2;
-        const S = SEG * (TILE_W / 2); // 56px
+        // Auto-open doorway when any moving student is within 1.6 tiles of this room's door!
+        const isDoorOpenNow = studentsRef.current.some(
+          (st) => Math.hypot(st.gx - room.door.gx, st.gy - room.door.gy) <= 1.65
+        );
+
+        // v2.4 Tall Proportionate 3-Tile Isometric Wall Segments (S = 3 * 28 = 84px, wallFaceH = 42px -> aligns cleanly with pillars & students!)
+        const SEG = 3;
+        const S = SEG * (TILE_W / 2); // 84px
         const wallY0 = room.rect.y1 - 0.5;
         const wallX0 = room.rect.x1 - 0.5;
         const totalX = room.rect.x2 - room.rect.x1 + 1;
@@ -1082,14 +1190,14 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           const span = Math.min(SEG, totalX - offset);
           const gxStart = wallX0 + offset;
           const pStart = gridToIso(gxStart, wallY0);
-          if (!isIsoVisible(pStart.x, pStart.y, 120)) continue;
+          if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
 
           const segMidGx = gxStart + span / 2;
-          const isDoorSeg = room.door.gy <= room.rect.y1 && Math.abs(room.door.gx - segMidGx) <= 1.1;
+          const isDoorSeg = room.door.gy <= room.rect.y1 && Math.abs(room.door.gx - segMidGx) <= 1.55;
           const segIdx = Math.floor(offset / SEG);
           const midSegIdx = Math.floor(totalX / (SEG * 2));
           const img = isDoorSeg
-            ? wallDoorNE ?? wallStoneNE
+            ? (isDoorOpenNow ? wallDoorOpenNE : wallDoorNE) ?? wallStoneNE
             : isActive && segIdx === midSegIdx && wallPaintNE
               ? wallPaintNE
               : isActive && segIdx % 2 === 1 && wallWinNE
@@ -1105,7 +1213,6 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 if (frac >= 0.99) {
                   ctx.drawImage(img, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S + 0.8, S + 0.4);
                 } else {
-                  // Seamless partial-width slice for odd-length walls (keeps exact wall height!)
                   ctx.drawImage(img, 0, 0, 256 * frac, 256, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S * frac + 0.8, S + 0.4);
                 }
                 ctx.restore();
@@ -1119,13 +1226,13 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           const span = Math.min(SEG, totalY - offset);
           const gyStart = wallY0 + offset;
           const pTop = gridToIso(wallX0, gyStart);
-          if (!isIsoVisible(pTop.x, pTop.y, 120)) continue;
+          if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
 
           const segMidGy = gyStart + span / 2;
-          const isDoorSeg = room.door.gx <= room.rect.x1 && Math.abs(room.door.gy - segMidGy) <= 1.1;
+          const isDoorSeg = room.door.gx <= room.rect.x1 && Math.abs(room.door.gy - segMidGy) <= 1.55;
           const segIdx = Math.floor(offset / SEG);
           const img = isDoorSeg
-            ? wallDoorNW ?? wallStoneNW
+            ? (isDoorOpenNow ? wallDoorOpenNW : wallDoorNW) ?? wallStoneNW
             : isActive && segIdx % 2 === 1 && wallWinNW
               ? wallWinNW
               : wallStoneNW;
@@ -1157,7 +1264,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
-        // Gothic Stone Corner Pillars (128x256, anchorX=64, anchorY=244 -> crisp corner locking!)
+        // Gothic Stone Corner Pillars (128x256, anchorX=64, anchorY=244 -> matches 42px wall cornice cleanly!)
         if (pillarImg) {
           const corners: Array<[number, number]> = [
             [wallX0, wallY0],
@@ -1170,8 +1277,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             drawables.push({
               depth: computePainterDepth(cgx, cgy, -10),
               draw: () => {
-                const pw = 30;
-                const ph = 60;
+                const pw = 34;
+                const ph = 68;
                 ctx.drawImage(pillarImg, cp.x - pw / 2, cp.y - ph * (244 / 256), pw, ph);
               },
             });
@@ -1190,12 +1297,13 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             { gx: room.rect.x1 + 0.55, gy: room.rect.y2 - 0.55, img: pottedPlantImg, sz: 36 },
             { gx: room.rect.x2 - 0.55, gy: room.rect.y2 - 0.55, img: pottedPlantImg, sz: 36 },
           ];
-          if (room.propKind !== 'exam_desk' && room.propKind !== 'portal' && room.kind !== 'admissions') {
+          // Dedicated teacher lectern ONLY in assignable classrooms (training & exam rooms!)
+          if (room.kind === 'training' || room.kind === 'exam') {
             decorSpots.push({
               gx: room.lectern.gx,
-              gy: room.lectern.gy - 0.45,
+              gy: room.lectern.gy,
               img: lecternImg,
-              sz: 36,
+              sz: 40,
             });
           }
           for (const d of decorSpots) {
@@ -1232,7 +1340,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             const p = gridToIso(slot.gx, slot.gy);
             if (!isIsoVisible(p.x, p.y, 100)) continue;
 
-            // Admissions Hall: cute Receptionist standing behind EVERY upgraded registration counter!
+            // Admissions Hall: cute Receptionist standing calmly behind EVERY upgraded registration counter (action='idle'!)
             if (room.kind === 'admissions') {
               const staffPos = gridToIso(slot.gx - 0.32, slot.gy - 0.32);
               const staffVariants: CatVariantId[] = ['neon', 'argon', 'helium', 'starlight'];
@@ -1242,7 +1350,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 draw: () => {
                   ctx.save();
                   ctx.translate(staffPos.x, staffPos.y);
-                  spriteAnimator.drawStudent(ctx, staffVar, 'SE', nowSec * 0.7 + i, false, 'study', 40);
+                  spriteAnimator.drawStudent(ctx, staffVar, 'SE', 0, false, 'idle', 40);
                   ctx.restore();
                 },
               });
@@ -1296,42 +1404,19 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         });
       }
 
-      // 2d. Floating Collectibles
-      for (const orb of orbsRef.current) {
-        const p = gridToIso(orb.gx, orb.gy);
-        if (!isIsoVisible(p.x, p.y, 60)) continue;
-        drawables.push({
-          depth: computePainterDepth(orb.gx, orb.gy, 6),
-          draw: () => {
-            const bob = Math.sin(nowSec * 4 + orb.id) * 5;
-            ctx.save();
-            ctx.translate(p.x, p.y - 16 + bob);
-            ctx.fillStyle = orb.kind === 'mana_orb' ? 'rgba(56,189,248,0.28)' : 'rgba(251,146,60,0.28)';
-            ctx.beginPath();
-            ctx.arc(0, 0, 17, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#FDE047';
-            ctx.lineWidth = 1.6;
-            ctx.stroke();
-            ctx.font = '18px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(orb.kind === 'mana_orb' ? '✨' : '🐟', 0, 0);
-            ctx.restore();
-          },
-        });
-      }
-
-      // 2e. Assigned Faculty Professors
+      // 2e. Assigned Faculty Professors — ONLY in teaching & exam classrooms, aligned cleanly behind the classroom lectern!
       for (const room of ROOMS) {
+        if (room.kind !== 'training' && room.kind !== 'exam') continue;
         if (!s.unlockedWings.includes(room.wingId) || !s.rooms[room.id]?.unlocked) continue;
         const facId = getAssignedFacultyForRoom(s, room.id);
         if (!facId) continue;
         const facDef = FACULTY_MAP[facId];
-        const pos = gridToIso(room.lectern.gx, room.lectern.gy);
+        const standGx = room.lectern.gx - 0.25;
+        const standGy = room.lectern.gy - 0.35;
+        const pos = gridToIso(standGx, standGy);
         if (!isIsoVisible(pos.x, pos.y, 80)) continue;
         drawables.push({
-          depth: computePainterDepth(room.lectern.gx, room.lectern.gy, 5),
+          depth: computePainterDepth(standGx, standGy, -6),
           draw: () => {
             ctx.save();
             ctx.translate(pos.x, pos.y);
@@ -1358,8 +1443,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           depth: computePainterDepth(st.gx, st.gy, 8),
           draw: () => {
             const waitSec = st.stage === 'queuing' ? (st.waitSec || 0) : 0;
-            const impatientJitterX = waitSec >= 6 ? Math.sin(nowSec * 18 + st.id) * 1.4 : 0;
-            const impatientHopY = waitSec >= 6 ? Math.abs(Math.sin(nowSec * 9 + st.id)) * 2.2 : 0;
+            const impatientJitterX = waitSec >= 5 ? Math.sin(nowSec * 18 + st.id) * 1.4 : 0;
+            const impatientHopY = waitSec >= 5 ? Math.abs(Math.sin(nowSec * 9 + st.id)) * 2.2 : 0;
 
             ctx.save();
             ctx.translate(pos.x + impatientJitterX, pos.y - impatientHopY);
@@ -1402,23 +1487,23 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               44
             );
 
-            // Impatient Queue Bubble (sweat 💦 at 6s -> angry vein 💢 + pulsing timer ring at 12s!)
-            if (st.stage === 'queuing' && waitSec >= 6) {
+            // Impatient Queue Bubble (sweat 💦 at 5s -> angry vein 💢 at 10s!)
+            if (st.stage === 'queuing' && waitSec >= 5) {
               const pulse = 1 + Math.sin(nowSec * 8) * 0.14;
               ctx.save();
               ctx.translate(0, -48);
               ctx.scale(pulse, pulse);
-              ctx.fillStyle = waitSec >= 12 ? 'rgba(220, 38, 38, 0.92)' : 'rgba(15, 23, 42, 0.88)';
+              ctx.fillStyle = waitSec >= 10 ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.9)';
               ctx.beginPath();
-              ctx.arc(0, 0, 10, 0, Math.PI * 2);
+              ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
               ctx.fill();
-              ctx.strokeStyle = waitSec >= 12 ? '#FDE047' : '#38BDF8';
-              ctx.lineWidth = 1.6;
+              ctx.strokeStyle = waitSec >= 10 ? '#FDE047' : '#38BDF8';
+              ctx.lineWidth = 1.8;
               ctx.stroke();
               ctx.font = '12px sans-serif';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
-              ctx.fillText(waitSec >= 12 ? '💢' : '💦', 0, 0.5);
+              ctx.fillText(waitSec >= 10 ? '💢' : '💦', 0, 0.5);
               ctx.restore();
             }
 
@@ -1428,6 +1513,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               ctx.fillText('🎓', 0, -44);
             }
 
+            // High-Contrast Circular Progress Ring (always legible for ALL 6 cat variants including Carbon!)
             if (
               st.stage === 'training' ||
               st.stage === 'examining' ||
@@ -1435,21 +1521,26 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               st.stage === 'deploying'
             ) {
               ctx.save();
-              ctx.translate(0, -48);
-              ctx.strokeStyle = 'rgba(15, 23, 42, 0.8)';
-              ctx.lineWidth = 3.5;
+              ctx.translate(0, -49);
+              // Dark high-contrast backing disc + outer crisp white/gold rim
+              ctx.fillStyle = 'rgba(10, 14, 26, 0.88)';
               ctx.beginPath();
-              ctx.arc(0, 0, 7, 0, Math.PI * 2);
+              ctx.arc(0, 0, 9, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+              ctx.lineWidth = 1.2;
               ctx.stroke();
+              // Bright luminous progress arc (NEVER dark variant color!)
               ctx.strokeStyle =
                 st.stage === 'examining'
-                  ? '#FACC15'
-                  : st.stage === 'deploying'
+                  ? '#4ADE80'
+                  : st.stage === 'deploying' || st.stage === 'resting'
                     ? '#38BDF8'
-                    : variant.palette[0];
-              ctx.lineWidth = 2.5;
+                    : '#FFE066';
+              ctx.lineWidth = 3.0;
+              ctx.lineCap = 'round';
               ctx.beginPath();
-              ctx.arc(0, 0, 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, st.progress));
+              ctx.arc(0, 0, 6.2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, st.progress));
               ctx.stroke();
               ctx.restore();
             }
@@ -1739,6 +1830,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     rafId = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(rafId);
+      unsubTile();
       window.removeEventListener('resize', resize);
     };
   }, []);
@@ -1837,10 +1929,14 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       }
     }
 
-    // 3. Students -> Character Inspector
+    // 3. Students -> Detailed Right-Side Character Inspector (with live Impatience %)
     for (const st of studentsRef.current) {
       const p = gridToIso(st.gx, st.gy);
-      if (Math.hypot(worldX - p.x, worldY - (p.y - 18)) <= 26) {
+      if (Math.hypot(worldX - p.x, worldY - (p.y - 18)) <= 28) {
+        const impatiencePct =
+          st.stage === 'queuing'
+            ? Math.min(100, Math.round(((st.waitSec || 0) / 10) * 100))
+            : 0;
         onInspectCharacter({
           kind: 'student',
           id: st.id,
@@ -1850,6 +1946,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           stage: st.stage,
           stamina: Math.round(st.stamina),
           iq: st.iq,
+          impatiencePct,
           progress: st.progress,
           petBoosted: st.petBoostSec > 0,
         });

@@ -98,6 +98,16 @@ export function getLocalDateKey(nowMs = Date.now()): string {
   return `${y}-${m}-${day}`;
 }
 
+export const SWIFT_SHOES_MAX_LEVEL = 10;
+
+export function getSwiftShoesCost(level: number): number {
+  return Math.round(250 * Math.pow(2.1, Math.max(0, level)));
+}
+
+export function getSwiftShoesSpeedMult(level: number): number {
+  return 1 + Math.max(0, level) * 0.15;
+}
+
 export function createFreshDailyState(nowMs = Date.now()): DailyQuestState {
   return {
     dateKey: getLocalDateKey(nowMs),
@@ -106,7 +116,7 @@ export function createFreshDailyState(nowMs = Date.now()): DailyQuestState {
     upgrades: 0,
     snacks: 0,
     exams: 0,
-    orbs: 0,
+    grads: 0,
     claimedIds: [],
   };
 }
@@ -205,6 +215,7 @@ export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'):
     },
     unlockedWings: ['core'],
     ownedRelics: [],
+    swiftShoesLevel: 0,
     overclockUntil: 0,
     examCharmUntil: 0,
     rooms,
@@ -434,7 +445,8 @@ export function getFacultyUpgradeCost(save: AcademySave, id: FacultyId): number 
   const def = FACULTY_MAP[id];
   const lvl = save.faculty[id] || 0;
   if (lvl <= 0) return def.hireCostGems;
-  return Math.round(def.baseUpgradeCostGold * Math.pow(1.65, lvl - 1));
+  // v2.4: Faculty upgrades spend Star Gems (💎) with steep scaling: 5 -> 8 -> 13 -> 21 -> 34 -> ...
+  return Math.round(5 * Math.pow(1.62, lvl - 1));
 }
 
 export interface EconomyRates {
@@ -626,6 +638,11 @@ export function getMetricValue(save: AcademySave, metric: TrackableMetric): numb
       return save.totalUpgradesBought || 0;
     case 'total_snacks':
       return save.totalSnacksServed || 0;
+    case 'total_seats':
+      return ROOMS.reduce(
+        (acc, r) => (save.rooms[r.id]?.unlocked ? acc + getRoomStats(save, r.id).seats : acc),
+        0
+      );
     case 'faculty_total_level':
       return Object.values(save.faculty).reduce((acc, lvl) => acc + (lvl || 0), 0);
     case 'rooms_total_level':

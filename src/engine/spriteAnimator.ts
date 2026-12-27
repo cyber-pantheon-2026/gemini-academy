@@ -65,6 +65,16 @@ export class SpriteAnimator {
   private propImages: Record<string, HTMLImageElement> = {};
   private archImages: Record<string, HTMLImageElement> = {};
   private manifestLoaded = false;
+  private tileLoadListeners = new Set<() => void>();
+
+  public onTileLoaded(cb: () => void): () => void {
+    this.tileLoadListeners.add(cb);
+    return () => this.tileLoadListeners.delete(cb);
+  }
+
+  private notifyTileLoaded() {
+    for (const cb of this.tileLoadListeners) cb();
+  }
 
   public async loadAll(): Promise<void> {
     if (this.manifestLoaded || typeof window === 'undefined') return;
@@ -110,12 +120,16 @@ export class SpriteAnimator {
     // 1b. Preload outdoor meadow & forest assets directly (guaranteed zero-lag availability)
     const directTiles: Record<string, string> = {
       meadow_grass: './assets/tiles/tile_meadow_grass.png',
+      stone_floor: './assets/tiles/tile_stone_floor.png',
+      star_carpet: './assets/tiles/tile_star_carpet.png',
+      lab_rune: './assets/tiles/tile_lab_rune.png',
     };
     for (const [key, src] of Object.entries(directTiles)) {
       const img = new Image();
       img.src = src;
       img.onload = () => {
         this.tileImages[key] = img;
+        this.notifyTileLoaded();
       };
     }
     const directProps: Record<string, string> = {
@@ -139,6 +153,8 @@ export class SpriteAnimator {
       wall_window_ne: './assets/arch/wall_window_ne.png',
       wall_doorway_nw: './assets/arch/wall_doorway_nw.png',
       wall_doorway_ne: './assets/arch/wall_doorway_ne.png',
+      wall_doorway_open_nw: './assets/arch/wall_doorway_open_nw.png',
+      wall_doorway_open_ne: './assets/arch/wall_doorway_open_ne.png',
       wall_painting_nw: './assets/arch/wall_painting_nw.png',
       wall_painting_ne: './assets/arch/wall_painting_ne.png',
       prop_pillar: './assets/arch/prop_pillar.png',
@@ -197,6 +213,7 @@ export class SpriteAnimator {
           img.src = resolveAssetPath(entry.file);
           img.onload = () => {
             this.tileImages[key] = img;
+            this.notifyTileLoaded();
           };
         }
       }
@@ -255,18 +272,21 @@ export class SpriteAnimator {
     dir: Dir8,
     walkCycle: number,
     isMoving: boolean,
-    action: 'walk' | 'study' | 'exam' | 'rest' | 'celebrate',
+    action: 'idle' | 'walk' | 'study' | 'exam' | 'rest' | 'celebrate',
     size = 46
   ): void {
     const sheet = this.studentSheets[variantId];
     if (sheet && sheet.image.complete && sheet.image.naturalWidth > 0) {
       const row = Math.max(0, sheet.directions.indexOf(dir)) % sheet.rows;
-      // 8 FPS smooth 4-column true-stride walk cycle — zero extra vertical jitter/bobbing!
-      const col = isMoving
-        ? Math.floor(walkCycle * 8) % sheet.cols
-        : action === 'study' || action === 'celebrate'
-          ? Math.floor(walkCycle * 2.4) % sheet.cols
-          : 0;
+      // Static attendants & receptionists ('idle') lock to standing neutral col=1 (ZERO stuck walk loop!)
+      const col =
+        action === 'idle'
+          ? 1
+          : isMoving
+            ? Math.floor(walkCycle * 8) % sheet.cols
+            : action === 'study' || action === 'celebrate'
+              ? Math.floor(walkCycle * 2.4) % sheet.cols
+              : 1;
       const sx = col * sheet.frameW;
       const sy = row * sheet.frameH;
       ctx.drawImage(

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "2.3",
+  "schemaVersion": "2.4",
   "directions": [
     "S",
     "SW",
@@ -193,6 +193,13 @@
         "w": 256,
         "h": 256,
         "wallFaceHeight": 128
+      },
+      "doorway_open": {
+        "nw": "arch/wall_doorway_open_nw.png",
+        "ne": "arch/wall_doorway_open_ne.png",
+        "w": 256,
+        "h": 256,
+        "wallFaceHeight": 128
       }
     },
     "props": {
@@ -207,8 +214,10 @@
         "file": "arch/prop_foyer_arch.png",
         "w": 256,
         "h": 256,
-        "anchorX": 128,
-        "anchorY": 250
+        "anchorX": 135,
+        "anchorY": 225,
+        "orientation": "isometric-ne",
+        "slope": 0.5
       },
       "potted_plant": {
         "file": "arch/prop_potted_plant.png",

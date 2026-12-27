@@ -18,9 +18,12 @@ import {
   getEndlessTierGems,
   getEndlessTierTarget,
   getExamPassRate,
+  getFacultyUpgradeCost,
   getMetricValue,
   getMilestoneMultiplier,
   getRoomStats,
+  getSwiftShoesCost,
+  getSwiftShoesSpeedMult,
   resolveDaylightPhase,
 } from '../simulation';
 import { findGridPath, vectorToDir8 } from '../gridPathfinding';
@@ -84,6 +87,26 @@ describe('Gemini Magic Academy v2.2 — Balanced Economy, 72x54 City, Daily & En
     expect(getMilestoneMultiplier(25)).toBe(2.0);
     expect(getMilestoneMultiplier(50)).toBe(2.5);
     expect(getMilestoneMultiplier(100)).toBe(3.0);
+  });
+
+  it('enforces v2.4 starter 1 check-in counter, Swift Shoes scaling, and gem-based faculty upgrade scaling', () => {
+    const save = createInitialSave(1_700_000_000_000);
+    expect(ROOM_MAP.admissions.baseSeats).toBe(1);
+    expect(getRoomStats(save, 'admissions').seats).toBe(1);
+    expect(getSwiftShoesSpeedMult(0)).toBe(1);
+    expect(getSwiftShoesSpeedMult(10)).toBeCloseTo(2.5);
+    expect(getSwiftShoesCost(1)).toBeGreaterThan(getSwiftShoesCost(0));
+
+    // Faculty upgrades spend Star Gems with escalating cost (5 -> 8 -> 13 -> ...)
+    save.faculty.claude = 1;
+    const c1 = getFacultyUpgradeCost(save, 'claude');
+    save.faculty.claude = 2;
+    const c2 = getFacultyUpgradeCost(save, 'claude');
+    save.faculty.claude = 3;
+    const c3 = getFacultyUpgradeCost(save, 'claude');
+    expect(c1).toBe(5);
+    expect(c2).toBeGreaterThan(c1);
+    expect(c3).toBeGreaterThan(c2);
   });
 
   it('orders Painter Depth Sort strictly back-to-front so students never clip behind desks', () => {

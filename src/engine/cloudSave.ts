@@ -77,6 +77,7 @@ export function normalizeAcademySave(rawObj: unknown): AcademySave | null {
         ? parsed.unlockedWings
         : base.unlockedWings,
     ownedRelics: Array.isArray(parsed.ownedRelics) ? parsed.ownedRelics : [],
+    swiftShoesLevel: typeof parsed.swiftShoesLevel === 'number' ? parsed.swiftShoesLevel : 0,
     overclockUntil: typeof parsed.overclockUntil === 'number' ? parsed.overclockUntil : 0,
     examCharmUntil: typeof parsed.examCharmUntil === 'number' ? parsed.examCharmUntil : 0,
     claimedAchievements: Array.isArray(parsed.claimedAchievements) ? parsed.claimedAchievements : [],

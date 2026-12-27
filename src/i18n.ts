@@ -31,6 +31,15 @@ export interface UiCopy {
   charStamina: string;
   charIq: string;
   charModelCode: string;
+  charRace: string;
+  charDestination: string;
+  charImpatience: string;
+  swiftShoesTitle: string;
+  swiftShoesDesc: string;
+  swiftShoesUpgradeBtn: string;
+  swiftShoesMaxed: string;
+  upgradeCounterBtn: string;
+  facultyIdleBadge: string;
   overclockActive: string;
   examCharmActive: string;
   musicBtn: string;
@@ -152,9 +161,18 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     wingUnlocked: '已開放',
     wingReqRep: '需聲望',
     petBoostBtn: '💖 摸摸頭打氣 (2× 加速)',
-    charStamina: '體力',
-    charIq: '魔導智商',
+    charStamina: '體力值',
+    charIq: '目前分數 (魔導智商)',
     charModelCode: '模型代號',
+    charRace: '種族／花色',
+    charDestination: '當前目的地',
+    charImpatience: '不耐煩指數',
+    swiftShoesTitle: '星光迅捷鞋',
+    swiftShoesDesc: '永久提升全校哈基米步速（每級 +15%，最高 Lv.10）',
+    swiftShoesUpgradeBtn: '強化迅捷鞋',
+    swiftShoesMaxed: '已達最高星光極速！',
+    upgradeCounterBtn: '增設報到櫃檯',
+    facultyIdleBadge: '閒置待命',
     overclockActive: '⚡ GPU 2× 超頻中',
     examCharmActive: '🛡️ 評測 100% 必過',
     musicBtn: '音樂設定',
@@ -312,8 +330,17 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     wingReqRep: 'Rep Required',
     petBoostBtn: '💖 Pet / Boost (2× Speed)',
     charStamina: 'Stamina',
-    charIq: 'Arcane IQ',
-    charModelCode: 'Model ID',
+    charIq: 'Arcane Score (IQ)',
+    charModelCode: 'Agent Codename',
+    charRace: 'Variant / House',
+    charDestination: 'Destination',
+    charImpatience: 'Impatience',
+    swiftShoesTitle: 'Starlight Swift Shoes',
+    swiftShoesDesc: 'Permanently boosts walking speed for all Gemini cats (+15%/lv, max Lv.10)',
+    swiftShoesUpgradeBtn: 'Upgrade Swift Shoes',
+    swiftShoesMaxed: 'Max Starlight Velocity!',
+    upgradeCounterBtn: 'Add Check-in Counter',
+    facultyIdleBadge: 'Idle',
     overclockActive: '⚡ GPU 2× Overclock',
     examCharmActive: '🛡️ 100% Exam Charm',
     musicBtn: 'Music',
@@ -471,8 +498,17 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     wingReqRep: '必要名声',
     petBoostBtn: '💖 なでなで応援 (2倍速)',
     charStamina: 'スタミナ',
-    charIq: '魔導IQ',
-    charModelCode: 'モデルID',
+    charIq: '現在スコア (魔導IQ)',
+    charModelCode: 'エージェント名',
+    charRace: '種族・カラー',
+    charDestination: '現在の目的地',
+    charImpatience: 'イライラ度',
+    swiftShoesTitle: '星光の俊足シューズ',
+    swiftShoesDesc: '全生徒の歩行速度を恒久強化（Lv毎に+15%、最大Lv.10）',
+    swiftShoesUpgradeBtn: 'シューズを強化',
+    swiftShoesMaxed: '最速スターライト達成！',
+    upgradeCounterBtn: '受付カウンター増設',
+    facultyIdleBadge: '待機中 (Idle)',
     overclockActive: '⚡ GPU 2倍発動中',
     examCharmActive: '🛡️ 試験100%合格中',
     musicBtn: '音楽設定',

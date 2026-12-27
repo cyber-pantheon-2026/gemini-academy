@@ -222,10 +222,11 @@ export type TrackableMetric =
   | 'total_classes'
   | 'total_upgrades'
   | 'total_snacks'
+  | 'total_seats'
   | 'faculty_total_level'
   | 'rooms_total_level';
 
-export type DailyQuestKind = 'classes' | 'pets' | 'upgrades' | 'snacks' | 'exams' | 'orbs';
+export type DailyQuestKind = 'classes' | 'pets' | 'upgrades' | 'snacks' | 'exams' | 'grads';
 
 export interface DailyQuestDef {
   id: string;
@@ -244,7 +245,7 @@ export interface DailyQuestState {
   upgrades: number;
   snacks: number;
   exams: number;
-  orbs: number;
+  grads: number;
   claimedIds: string[];
 }
 
@@ -326,6 +327,7 @@ export interface AcademySave {
   audio: AudioSettings;
   unlockedWings: WingId[];
   ownedRelics: RelicId[];
+  swiftShoesLevel: number;
   overclockUntil: number;
   examCharmUntil: number;
   rooms: Record<RoomId, RoomProgress>;
@@ -386,6 +388,7 @@ export interface InspectedCharacter {
   stage?: StudentAgent['stage'];
   stamina?: number;
   iq?: number;
+  impatiencePct?: number;
   progress?: number;
   petBoosted?: boolean;
 }
