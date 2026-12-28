@@ -1118,7 +1118,8 @@ export default function App() {
               setSelectedRoom(null);
               setSelectedWing(null);
               setInspectedChar(null);
-              setActiveTab('campus');
+              setActiveTab(null);
+              setReviewsOpen(true);
             }}
           >
             <span>⭐</span>
@@ -2211,45 +2212,6 @@ export default function App() {
                       );
                     })}
                   </div>
-
-                  <div className="analytics-section-head">
-                    <span>💬 {copy.reviewsFeedTitle}</span>
-                  </div>
-                  <div className="reviews-feed-list">
-                    {(save.recentReviews || []).length === 0 ? (
-                      <div className="reviews-empty">{copy.reviewsEmptyFeed}</div>
-                    ) : (
-                      (save.recentReviews || []).map((rev) => {
-                        const pool = copy.reviewPool[rev.sentiment] || copy.reviewPool.positive_grad;
-                        const text = pool[rev.textIndex % pool.length] || pool[0];
-                        const vDef = CAT_VARIANT_MAP[rev.variantId];
-                        return (
-                          <div
-                            key={rev.id}
-                            className={`review-item is-clickable ${rev.stars <= 2 ? 'is-neg' : 'is-pos'}`}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => handleClickReviewItem(rev)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') handleClickReviewItem(rev);
-                            }}
-                          >
-                            {vDef?.spriteUrl && <img src={vDef.spriteUrl} alt={rev.codeName} />}
-                            <div className="review-body">
-                              <div className="review-meta">
-                                <strong>{rev.codeName}</strong>
-                                <span className="review-stars">
-                                  {'★'.repeat(rev.stars)}
-                                  {'☆'.repeat(5 - rev.stars)}
-                                </span>
-                              </div>
-                              <p>{text}</p>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
                 </div>
               );
             })()}
@@ -3259,7 +3221,16 @@ export default function App() {
                     const pool = copy.reviewPool[rev.sentiment] || copy.reviewPool.positive_grad;
                     const comment = pool[rev.textIndex % pool.length];
                     return (
-                      <div key={rev.id} className={`review-item ${rev.stars <= 2 ? 'is-negative' : ''}`}>
+                      <div
+                        key={rev.id}
+                        className={`review-item is-clickable ${rev.stars <= 2 ? 'is-negative' : ''}`}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handleClickReviewItem(rev)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') handleClickReviewItem(rev);
+                        }}
+                      >
                         <div
                           className="review-avatar"
                           style={{
