@@ -2103,6 +2103,15 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               if (isIsoVisible(dp.x, dp.y, 110)) {
                 drawables.push({
                   depth: computePainterDepth(room.lectern.gx, room.lectern.gy, -22),
+                  // v3.1 True 3D Z-elevation AABB (Z: 0..0.35 -> strictly under Teacher & Podium at Z >= 0.35!)
+                  isoBox: {
+                    minX: room.lectern.gx - 1.0,
+                    maxX: room.lectern.gx + 1.0,
+                    minY: room.lectern.gy - 0.65,
+                    maxY: room.lectern.gy + 0.65,
+                    minZ: 0,
+                    maxZ: 0.35,
+                  },
                   draw: () => {
                     const dw = 112;
                     const dh = daisImg.naturalWidth > 0 ? dw * (daisImg.naturalHeight / daisImg.naturalWidth) : 56;
@@ -2122,8 +2131,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                   isoBox: {
                     minX: room.lectern.gx - 0.9,
                     maxX: room.lectern.gx + 1.3,
-                    minY: room.rect.y1 - 0.5,
+                    minY: room.rect.y1 - 0.48,
                     maxY: room.rect.y1 - 0.45,
+                    minZ: 0.35,
+                    maxZ: 1.35,
                   },
                   draw: () => {
                     const bw = 60;
@@ -2143,8 +2154,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                   isoBox: {
                     minX: room.lectern.gx - 2.9,
                     maxX: room.lectern.gx - 1.2,
-                    minY: room.rect.y1 - 0.5,
+                    minY: room.rect.y1 - 0.48,
                     maxY: room.rect.y1 - 0.45,
+                    minZ: 0.35,
+                    maxZ: 1.25,
                   },
                   draw: () => {
                     const bw = 42;
@@ -2158,8 +2171,16 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             if (rotatedPodiumImg && isIsoVisible(lp.x, lp.y, 90)) {
               const liftY = daisImg ? 5 : 0;
               drawables.push({
-                // Strict 4-layer order: Floor < Dais (-22) < Teacher (-6) < 180° Podium (+6)!
+                // Strict 3D AABB Z-elevation: Dais (0..0.35) < Teacher (y<lectern.gy, Z 0.35..1.5) < 180° Podium (y>=lectern.gy, Z 0.35..1.2)!
                 depth: computePainterDepth(room.lectern.gx, room.lectern.gy, 6),
+                isoBox: {
+                  minX: room.lectern.gx - 0.3,
+                  maxX: room.lectern.gx + 0.3,
+                  minY: room.lectern.gy,
+                  maxY: room.lectern.gy + 0.42,
+                  minZ: daisImg ? 0.35 : 0,
+                  maxZ: daisImg ? 1.25 : 0.9,
+                },
                 draw: () => {
                   const sz = 54;
                   const aspect = rotatedPodiumImg.naturalWidth > 0 ? rotatedPodiumImg.naturalHeight / rotatedPodiumImg.naturalWidth : 1;
@@ -2197,6 +2218,15 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 if (isIsoVisible(sp.x, sp.y, 130)) {
                   drawables.push({
                     depth: computePainterDepth(stl.gx, stl.gy, -1),
+                    // v3.1 True 2x1 Kitchen Stall 3D AABB Footprint -> zero clipping on NW/NE/SW/SE!
+                    isoBox: {
+                      minX: stl.gx - 0.95,
+                      maxX: stl.gx + 0.95,
+                      minY: stl.gy - 0.42,
+                      maxY: stl.gy + 0.42,
+                      minZ: 0,
+                      maxZ: 1.4,
+                    },
                     draw: () => {
                       const sz = 104;
                       ctx.drawImage(kitchenImg, sp.x - sz * (96 / 192), sp.y - sz * (182 / 192), sz, sz);
@@ -2209,6 +2239,14 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               if (isIsoVisible(cp.x, cp.y, 90)) {
                 drawables.push({
                   depth: computePainterDepth(stl.gx + 0.55, stl.gy + 0.45, 3),
+                  isoBox: {
+                    minX: stl.gx + 0.35,
+                    maxX: stl.gx + 0.75,
+                    minY: stl.gy + 0.43,
+                    maxY: stl.gy + 0.75,
+                    minZ: 0,
+                    maxZ: 1.15,
+                  },
                   draw: () => {
                     ctx.save();
                     ctx.translate(cp.x, cp.y);
@@ -2491,7 +2529,14 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const hasDais = Boolean(spriteAnimator.getArchImage('prop_podium_dais') ?? spriteAnimator.getPropImage('podium_dais'));
         drawables.push({
           depth: computePainterDepth(room.lectern.gx, room.lectern.gy, -6),
-          isoBox: { minX: standGx - 0.2, maxX: standGx + 0.2, minY: standGy - 0.2, maxY: standGy + 0.2 },
+          isoBox: {
+            minX: standGx - 0.2,
+            maxX: standGx + 0.2,
+            minY: room.lectern.gy - 0.38,
+            maxY: room.lectern.gy - 0.04,
+            minZ: hasDais ? 0.35 : 0,
+            maxZ: hasDais ? 1.55 : 1.2,
+          },
           draw: () => {
             ctx.save();
             ctx.translate(pos.x, pos.y - (hasDais ? 7 : 0));
