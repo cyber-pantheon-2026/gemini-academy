@@ -9,7 +9,12 @@ import {
   ROOMS,
   ROOM_MAP,
 } from '../data/academyData';
-import { findGridPath, vectorToDir8 } from '../engine/gridPathfinding';
+import {
+  CROSSROADS_PLAZAS,
+  findGridPath,
+  isInsideCrossroadsPlaza,
+  vectorToDir8,
+} from '../engine/gridPathfinding';
 import {
   formatNumber,
   getAssignedFacultyForRoom,
@@ -458,6 +463,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       st.durationSec = stats.durationSec;
       st.isSleeping = false;
       st.sleepSec = 0;
+      st.sleepTargetSec = 0;
+      st.sleptThisClass = false;
 
       if (freeIdx === -1) {
         // Room full -> route straight into an ordered non-overlapping physical queue slot!
@@ -610,8 +617,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           const isGrandFoyerCarpet = gy >= 25 && gy <= 27 && gx >= 14 && gx <= 21;
           const isGrandFoyerFloor = gx >= 14 && gx <= 21 && gy >= 21 && gy <= 31;
           const isInsideCastleFootprint = gx >= 21 && gx <= 69 && gy >= 2 && gy <= 51;
+          const isPlazaTile = isInsideCrossroadsPlaza(gx, gy);
           const isCastleCorridor =
             isGrandFoyerCarpet ||
+            isPlazaTile ||
             (isInsideCastleFootprint &&
               ((gy >= 25 && gy <= 27) ||
                 (gy >= 15 && gy <= 17) ||
@@ -833,21 +842,42 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             continue;
           }
 
-          // Smoothly walk toward physical queue slot (never overlapping!)
-          const dx = slot.gx - st.gx;
-          const dy = slot.gy - st.gy;
-          const dist = Math.hypot(dx, dy);
-          if (dist > 0.08) {
-            const qSpeed = 0.95 * getSwiftShoesSpeedMult(s.swiftShoesLevel || 0) * personalBoost;
+          // Follow A* path strictly to physical queue slot (ZERO wall clipping!)
+          const qSpeed = 0.95 * getSwiftShoesSpeedMult(s.swiftShoesLevel || 0) * personalBoost;
+          if (st.path.length > 0) {
+            const wp = st.path[0];
+            const dx = wp.gx - st.gx;
+            const dy = wp.gy - st.gy;
+            const dist = Math.hypot(dx, dy);
             st.dir = vectorToDir8(dx, dy);
             st.walkCycle += dt * personalBoost;
-            st.gx += (dx / dist) * Math.min(dist, qSpeed * dt);
-            st.gy += (dy / dist) * Math.min(dist, qSpeed * dt);
+            if (dist <= qSpeed * dt) {
+              st.gx = wp.gx;
+              st.gy = wp.gy;
+              st.path.shift();
+            } else {
+              st.gx += (dx / dist) * qSpeed * dt;
+              st.gy += (dy / dist) * qSpeed * dt;
+            }
           } else {
-            st.gx = slot.gx;
-            st.gy = slot.gy;
-            st.dir = slot.faceDir;
-            st.waitSec = (st.waitSec || 0) + dt;
+            const dx = slot.gx - st.gx;
+            const dy = slot.gy - st.gy;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 0.45) {
+              // Re-plan via A* if queue shifted forward
+              st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: Math.round(slot.gx), gy: Math.round(slot.gy) });
+              if (st.path.length > 0) st.path[st.path.length - 1] = { gx: slot.gx, gy: slot.gy };
+            } else if (dist > 0.06) {
+              st.dir = vectorToDir8(dx, dy);
+              st.walkCycle += dt * personalBoost;
+              st.gx += (dx / dist) * Math.min(dist, qSpeed * dt);
+              st.gy += (dy / dist) * Math.min(dist, qSpeed * dt);
+            } else {
+              st.gx = slot.gx;
+              st.gy = slot.gy;
+              st.dir = slot.faceDir;
+              st.waitSec = (st.waitSec || 0) + dt;
+            }
           }
           nextStudents.push(st);
           continue;
@@ -878,13 +908,22 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           continue;
         }
 
-        // Classroom Slacking / Sleeping Mechanic + Faculty Auto-Wake!
+        // Classroom Slacking / Sleeping Mechanic (~8% chance per class, 20-60s auto-wake, plus Player/Faculty early wake!)
         const roomDefNow = ROOM_MAP[st.roomId];
         if (st.stage === 'training' && roomDefNow.kind === 'training') {
           if (st.isSleeping) {
             st.sleepSec = (st.sleepSec || 0) + dt;
-            if (Math.random() < dt * 1.8) {
+            if (Math.random() < dt * 1.5) {
               spawnBurst(st.gx, st.gy, 'zzz', '#FDE047', 1);
+            }
+            // Natural self-wake after 20-60 seconds so students NEVER stay stuck asleep forever!
+            const targetSleep = st.sleepTargetSec || 35;
+            if (st.sleepSec >= targetSleep) {
+              st.isSleeping = false;
+              st.sleepSec = 0;
+              addPopup(st.gx, st.gy - 0.6, '👀', '#CBD5E1');
+              nextStudents.push(st);
+              continue;
             }
             // Assigned Professor automatically wakes sleeping cats faster at higher levels!
             const facId = getAssignedFacultyForRoom(s, st.roomId);
@@ -901,10 +940,18 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             }
             nextStudents.push(st);
             continue;
-          } else if (st.petBoostSec <= 0 && st.progress > 0.15 && st.progress < 0.85 && Math.random() < dt * 0.045) {
-            // Small organic chance to doze off while studying!
+          } else if (
+            !st.sleptThisClass &&
+            st.petBoostSec <= 0 &&
+            st.progress > 0.2 &&
+            st.progress < 0.75 &&
+            Math.random() < dt * 0.011
+          ) {
+            // Balanced ~8% chance per class to doze off for 20-60 seconds
             st.isSleeping = true;
+            st.sleptThisClass = true;
             st.sleepSec = 0;
+            st.sleepTargetSec = 20 + Math.random() * 40;
             spawnBurst(st.gx, st.gy, 'zzz', '#FDE047', 2);
             nextStudents.push(st);
             continue;
@@ -1005,7 +1052,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               '#FDE047'
             );
             st.stage = 'leaving';
-            st.path = [{ gx: 45, gy: 15 }];
+            st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 45, gy: 16 });
           }
         }
         nextStudents.push(st);
@@ -1296,6 +1343,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
 
           const segMidGx = gxStart + span / 2;
+          if (isInsideCrossroadsPlaza(segMidGx, wallY0)) continue; // Carve spacious Crossroads Plaza cutout!
           const isDoorSeg = room.door.gy <= room.rect.y1 && Math.abs(room.door.gx - segMidGx) <= 1.55;
           const segIdx = Math.floor(offset / SEG);
           const midSegIdx = Math.floor(totalX / (SEG * 2));
@@ -1332,6 +1380,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
 
           const segMidGy = gyStart + span / 2;
+          if (isInsideCrossroadsPlaza(wallX0, segMidGy)) continue; // Carve spacious Crossroads Plaza cutout!
           const isDoorSeg = room.door.gx <= room.rect.x1 && Math.abs(room.door.gy - segMidGy) <= 1.55;
           const segIdx = Math.floor(offset / SEG);
           const img = isDoorSeg
@@ -1377,6 +1426,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
 
             const segMidGx = gxStart + span / 2;
+            if (isInsideCrossroadsPlaza(segMidGx, frontWallY)) continue; // Carve spacious Crossroads Plaza cutout!
             const isDoorSeg = Math.abs(room.door.gx - segMidGx) <= 1.55;
             const img = isDoorSeg
               ? (isDoorOpenNow ? wallDoorOpenNE : wallDoorNE) ?? wallStoneNE
@@ -1438,8 +1488,9 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             ...(room.kind === 'admissions' || room.id === 'lounge'
               ? []
               : [
-                  { gx: room.rect.x1 + 0.55, gy: room.rect.y1 + 1.2, img: shelfNW, sz: 54 },
-                  { gx: room.rect.x2 - 0.85, gy: room.rect.y1 + 0.45, img: shelfNE, sz: 54 },
+                  // Strictly flush against the NW and NE stone walls (NEVER floating in room center!)
+                  { gx: room.rect.x1 - 0.1, gy: room.rect.y1 + 1.4, img: shelfNW, sz: 54 },
+                  { gx: room.rect.x2 - 1.35, gy: room.rect.y1 - 0.1, img: shelfNE, sz: 54 },
                 ]),
             { gx: room.rect.x1 + 0.55, gy: room.rect.y2 - 0.55, img: plants[roomSeed % 3], sz: 36 + (roomSeed % 3) * 3 },
             { gx: room.rect.x2 - 0.55, gy: room.rect.y2 - 0.55, img: plants[(roomSeed + 1) % 3], sz: 36 + ((roomSeed + 1) % 3) * 3 },
@@ -1468,7 +1519,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             });
           }
 
-          // Arcane Dining Hall (lounge): L-shaped open Kitchen soup stalls + Chinese AI Girl Chefs (MiniMax & Doubao)!
+          // Arcane Dining Hall (lounge): L-shaped open Kitchen soup stalls + VISIBLE Chinese AI Girl Chefs (MiniMax & Doubao at front serving counter!)
           if (room.id === 'lounge') {
             const kitchenImg = spriteAnimator.getPropImage('kitchen_stall') ?? spriteAnimator.getArchImage('prop_welcome_counter');
             const stalls: Array<{ gx: number; gy: number; chef: StaffId }> = [
@@ -1479,18 +1530,6 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               const servingNow = studentsRef.current.some(
                 (st) => st.roomId === 'lounge' && st.diningPhase === 'ordering' && Math.hypot(st.gx - stl.gx, st.gy - stl.gy) < 2.2
               );
-              const cp = gridToIso(stl.gx - 0.35, stl.gy - 0.25);
-              if (isIsoVisible(cp.x, cp.y, 90)) {
-                drawables.push({
-                  depth: computePainterDepth(stl.gx - 0.35, stl.gy - 0.25, -4),
-                  draw: () => {
-                    ctx.save();
-                    ctx.translate(cp.x, cp.y);
-                    spriteAnimator.drawStaff(ctx, stl.chef, 'SE', nowSec, servingNow, 42);
-                    ctx.restore();
-                  },
-                });
-              }
               if (kitchenImg) {
                 const sp = gridToIso(stl.gx, stl.gy);
                 if (isIsoVisible(sp.x, sp.y, 130)) {
@@ -1502,6 +1541,23 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                     },
                   });
                 }
+              }
+              // Position Chef cleanly in front of the open serving counter with higher depth so NEVER hidden behind stall roof!
+              const cp = gridToIso(stl.gx + 0.55, stl.gy + 0.45);
+              if (isIsoVisible(cp.x, cp.y, 90)) {
+                drawables.push({
+                  depth: computePainterDepth(stl.gx + 0.55, stl.gy + 0.45, 3),
+                  draw: () => {
+                    ctx.save();
+                    ctx.translate(cp.x, cp.y);
+                    ctx.fillStyle = 'rgba(10, 8, 28, 0.3)';
+                    ctx.beginPath();
+                    ctx.ellipse(0, 3, 11, 5.5, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    spriteAnimator.drawStaff(ctx, stl.chef, 'SW', nowSec, servingNow, 44);
+                    ctx.restore();
+                  },
+                });
               }
             }
           }
@@ -1577,23 +1633,49 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         }
       }
 
-      // 2c. Purchased Arcane Relics
+      // 2c-bis. Crossroads Plaza Benches & Potted Plants framing the 4 spacious atrium cutouts!
+      {
+        const benchImg = spriteAnimator.getPropImage('plaza_bench') ?? spriteAnimator.getArchImage('prop_plaza_bench');
+        const plazaPlant = spriteAnimator.getArchImage('prop_potted_plant_2') ?? spriteAnimator.getArchImage('prop_potted_plant');
+        for (const pz of CROSSROADS_PLAZAS) {
+          const ringPts: Array<{ gx: number; gy: number; kind: 'bench' | 'plant' }> = [
+            { gx: pz.cx - 1.9, gy: pz.cy - 1.9, kind: 'plant' },
+            { gx: pz.cx + 1.9, gy: pz.cy - 1.9, kind: 'bench' },
+            { gx: pz.cx - 1.9, gy: pz.cy + 1.9, kind: 'bench' },
+            { gx: pz.cx + 1.9, gy: pz.cy + 1.9, kind: 'plant' },
+          ];
+          for (const rp of ringPts) {
+            const img = rp.kind === 'bench' ? benchImg : plazaPlant;
+            if (!img) continue;
+            const pt = gridToIso(rp.gx, rp.gy);
+            if (!isIsoVisible(pt.x, pt.y, 90)) continue;
+            const w = rp.kind === 'bench' ? 54 : 38;
+            const h = img.naturalWidth > 0 ? w * (img.naturalHeight / img.naturalWidth) : w;
+            drawables.push({
+              depth: computePainterDepth(rp.gx, rp.gy, 1),
+              draw: () => {
+                ctx.drawImage(img, pt.x - w / 2, pt.y - h + 12, w, h);
+              },
+            });
+          }
+        }
+      }
+
+      // 2c. Purchased Arcane Relics centered grandly inside the 4 Crossroads Plazas (ZERO corridor blocking, ZERO cat Emoji!)
       for (const relic of ARCANE_RELICS) {
         if (!s.ownedRelics.includes(relic.id)) continue;
         const p = gridToIso(relic.gx, relic.gy);
-        if (!isIsoVisible(p.x, p.y, 100)) continue;
+        if (!isIsoVisible(p.x, p.y, 120)) continue;
         drawables.push({
           depth: computePainterDepth(relic.gx, relic.gy, 2),
           draw: () => {
             ctx.save();
             ctx.translate(p.x, p.y);
-            const img = spriteAnimator.getPropImage(relic.propKey);
+            const img = spriteAnimator.getPropImage(relic.propKey) ?? spriteAnimator.getArchImage(relic.propKey);
             if (img) {
-              ctx.drawImage(img, -36, -64, 72, 72);
-            } else {
-              ctx.font = '28px sans-serif';
-              ctx.textAlign = 'center';
-              ctx.fillText(relic.icon, 0, -18);
+              const w = relic.propKey === 'golden_statue' || relic.propKey === 'fountain' ? 88 : 74;
+              const h = img.naturalWidth > 0 ? w * (img.naturalHeight / img.naturalWidth) : w;
+              ctx.drawImage(img, -w / 2, -h + 16, w, h);
             }
             ctx.restore();
           },

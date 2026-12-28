@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "2.6",
+  "schemaVersion": "2.7",
   "directions": [
     "S",
     "SW",
@@ -229,6 +229,20 @@
       "h": 128,
       "anchorX": 64,
       "anchorY": 120
+    },
+    "golden_statue": {
+      "file": "tiles/prop_golden_statue.png",
+      "w": 160,
+      "h": 224,
+      "anchorX": 80,
+      "anchorY": 212
+    },
+    "plaza_bench": {
+      "file": "tiles/prop_plaza_bench.png",
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 118
     }
   },
   "arch": {

@@ -66,6 +66,7 @@ import {
   getNextMilestone,
   getRecipeRevenuePerSec,
   getRecipeUpgradeCost,
+  getRelicUpgradeCostGems,
   getRoomStats,
   getSecondsUntilMidnight,
   getSwiftShoesCost,
@@ -405,17 +406,33 @@ export default function App() {
 
   const handleBuyRelic = (relicId: RelicId) => {
     const relic = ARCANE_RELICS.find((r) => r.id === relicId);
-    if (!relic || save.ownedRelics.includes(relicId)) return;
-    if (save.gold < relic.costGold || save.gems < relic.costGems) return;
-    academyAudio.playUpgrade();
-    setSave((prev) => ({
-      ...prev,
-      gold: prev.gold - relic.costGold,
-      gems: prev.gems - relic.costGems,
-      ownedRelics: [...prev.ownedRelics, relicId],
-      updatedAt: Date.now(),
-    }));
-    showToast(`${relic.icon} ${pickText(relic.name, locale)}`);
+    if (!relic) return;
+    const owned = save.ownedRelics.includes(relicId);
+    if (!owned) {
+      if (save.gold < relic.costGold || save.gems < relic.costGems) return;
+      academyAudio.playUpgrade();
+      setSave((prev) => ({
+        ...prev,
+        gold: prev.gold - relic.costGold,
+        gems: prev.gems - relic.costGems,
+        ownedRelics: [...prev.ownedRelics, relicId],
+        relicLevels: { ...(prev.relicLevels || {}), [relicId]: 1 },
+        updatedAt: Date.now(),
+      }));
+      showToast(`${relic.icon} ${pickText(relic.name, locale)} Lv.1`);
+    } else {
+      const curLvl = (save.relicLevels || {})[relicId] || 1;
+      const gemCost = getRelicUpgradeCostGems(curLvl);
+      if (save.gems < gemCost) return;
+      academyAudio.playUpgrade();
+      setSave((prev) => ({
+        ...prev,
+        gems: prev.gems - gemCost,
+        relicLevels: { ...(prev.relicLevels || {}), [relicId]: curLvl + 1 },
+        updatedAt: Date.now(),
+      }));
+      showToast(`${relic.icon} ${pickText(relic.name, locale)} Lv.${curLvl + 1}!`);
+    }
   };
 
   const handleBuyBoost = (boostId: BoostId) => {
@@ -664,6 +681,59 @@ export default function App() {
       },
       updatedAt: Date.now(),
     }));
+  };
+
+  // v2.7 Claim All ready Main Quests, Daily Quests & Endless Achievements in one click!
+  const handleClaimAllQuests = () => {
+    let totalGold = 0;
+    let totalGems = 0;
+    const nextClaimedMain = [...save.claimedQuests];
+    const daily = ensureDailyState(save);
+    const nextClaimedDaily = [...daily.claimedIds];
+    const nextEndless = { ...(save.endlessAchievementTiers || {}) };
+
+    for (const q of ACADEMY_QUESTS) {
+      if (!nextClaimedMain.includes(q.id) && getMetricValue(save, q.metric) >= q.target) {
+        nextClaimedMain.push(q.id);
+        totalGold += q.rewardGold;
+        totalGems += q.rewardGems;
+      }
+    }
+
+    for (const dq of getDailyQuestsForDate(daily.dateKey)) {
+      if (!nextClaimedDaily.includes(dq.id) && getDailyQuestProgress(daily, dq.kind) >= dq.target) {
+        nextClaimedDaily.push(dq.id);
+        totalGold += dq.rewardGold;
+        totalGems += dq.rewardGems;
+      }
+    }
+
+    for (const ach of ENDLESS_ACHIEVEMENTS) {
+      let tier = nextEndless[ach.id] || 0;
+      const val = getMetricValue(save, ach.metric);
+      while (val >= getEndlessTierTarget(ach, tier) && tier < 200) {
+        totalGems += getEndlessTierGems(ach, tier);
+        tier += 1;
+      }
+      nextEndless[ach.id] = tier;
+    }
+
+    if (totalGold === 0 && totalGems === 0) return;
+    academyAudio.playUpgrade();
+    setSave((prev) => ({
+      ...prev,
+      gold: prev.gold + totalGold,
+      gems: prev.gems + totalGems,
+      totalGoldEarned: prev.totalGoldEarned + totalGold,
+      claimedQuests: nextClaimedMain,
+      dailyState: { ...ensureDailyState(prev), claimedIds: nextClaimedDaily },
+      endlessAchievementTiers: nextEndless,
+      updatedAt: Date.now(),
+    }));
+    const parts: string[] = [];
+    if (totalGold > 0) parts.push(`+${formatNumber(totalGold)}G`);
+    if (totalGems > 0) parts.push(`+${formatNumber(totalGems)}💎`);
+    showToast(`✨ ${parts.join(' · ')}`);
   };
 
   const handleResetAcademy = () => {
@@ -1534,7 +1604,10 @@ export default function App() {
                 <div className="card-grid">
                   {ARCANE_RELICS.map((relic) => {
                     const owned = save.ownedRelics.includes(relic.id);
-                    const canAfford = save.gold >= relic.costGold && save.gems >= relic.costGems;
+                    const curLvl = (save.relicLevels || {})[relic.id] || 1;
+                    const upgradeGemCost = getRelicUpgradeCostGems(curLvl);
+                    const canBuy = save.gold >= relic.costGold && save.gems >= relic.costGems;
+                    const canUpgrade = save.gems >= upgradeGemCost;
                     return (
                       <div key={relic.id} className="mgmt-card">
                         <div className="mgmt-card-top">
@@ -1542,23 +1615,33 @@ export default function App() {
                             {relic.icon}
                           </span>
                           <div>
-                            <h4>{pickText(relic.name, locale)}</h4>
+                            <h4>
+                              {pickText(relic.name, locale)}{' '}
+                              {owned && <span style={{ color: '#fde047' }}>Lv.{curLvl}</span>}
+                            </h4>
                             <small>
-                              {relic.costGold > 0 ? `${formatNumber(relic.costGold)}G` : ''}
-                              {relic.costGems > 0 ? ` · ${relic.costGems}💎` : ''}
+                              {owned
+                                ? `✨ ${copy.shopOwned} (×${curLvl})`
+                                : `${relic.costGold > 0 ? `${formatNumber(relic.costGold)}G` : ''}${relic.costGems > 0 ? ` · ${relic.costGems}💎` : ''}`}
                             </small>
                           </div>
                         </div>
                         <p className="mgmt-desc">{pickText(relic.description, locale)}</p>
                         {owned ? (
-                          <div className="cat-unlocked-bar">
-                            <span>✨ {copy.shopOwned}</span>
-                          </div>
+                          <button
+                            type="button"
+                            className="action-btn gem compact"
+                            disabled={!canUpgrade}
+                            data-testid={`upgrade-relic-${relic.id}`}
+                            onClick={() => handleBuyRelic(relic.id)}
+                          >
+                            {copy.shopUpgradeRelicBtn} → Lv.{curLvl + 1} ({formatNumber(upgradeGemCost)}💎)
+                          </button>
                         ) : (
                           <button
                             type="button"
                             className="action-btn gold compact"
-                            disabled={!canAfford}
+                            disabled={!canBuy}
                             data-testid={`buy-relic-${relic.id}`}
                             onClick={() => handleBuyRelic(relic.id)}
                           >
@@ -1883,40 +1966,51 @@ export default function App() {
               </div>
             )}
 
-            {/* 5. 3-Tab Quests: Main Quests (Active/Done) | Daily Quests (4/day + Countdown) | 10 Endless Tiered Achievements */}
+            {/* 5. 3-Tab Quests: Main Quests | Daily Quests | Endless Achievements + One-Click Claim All! */}
             {activeTab === 'quests' && (
               <div className="drawer-grid-wrap">
-                <div className="quest-subtabs" role="tablist">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div className="quest-subtabs" role="tablist" style={{ flex: 1, marginBottom: 0 }}>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={questSubTab === 'main'}
+                      className={questSubTab === 'main' ? 'is-active' : ''}
+                      data-testid="quest-tab-main"
+                      onClick={() => setQuestSubTab('main')}
+                    >
+                      📜 {copy.questTabMain} {claimableMainCount > 0 ? `(${claimableMainCount})` : ''}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={questSubTab === 'daily'}
+                      className={questSubTab === 'daily' ? 'is-active' : ''}
+                      data-testid="quest-tab-daily"
+                      onClick={() => setQuestSubTab('daily')}
+                    >
+                      📅 {copy.questTabDaily} {claimableDailyCount > 0 ? `(${claimableDailyCount})` : ''}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={questSubTab === 'achievements'}
+                      className={questSubTab === 'achievements' ? 'is-active' : ''}
+                      data-testid="quest-tab-achievements"
+                      onClick={() => setQuestSubTab('achievements')}
+                    >
+                      🏆 {copy.questTabAchievements}{' '}
+                      {claimableEndlessCount > 0 ? `(${claimableEndlessCount})` : ''}
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={questSubTab === 'main'}
-                    className={questSubTab === 'main' ? 'is-active' : ''}
-                    data-testid="quest-tab-main"
-                    onClick={() => setQuestSubTab('main')}
+                    className={`action-btn ${claimableQuestCount > 0 ? 'gold' : 'secondary'} compact`}
+                    disabled={claimableQuestCount === 0}
+                    data-testid="claim-all-quests-btn"
+                    onClick={handleClaimAllQuests}
                   >
-                    📜 {copy.questTabMain} {claimableMainCount > 0 ? `(${claimableMainCount})` : ''}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={questSubTab === 'daily'}
-                    className={questSubTab === 'daily' ? 'is-active' : ''}
-                    data-testid="quest-tab-daily"
-                    onClick={() => setQuestSubTab('daily')}
-                  >
-                    📅 {copy.questTabDaily} {claimableDailyCount > 0 ? `(${claimableDailyCount})` : ''}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={questSubTab === 'achievements'}
-                    className={questSubTab === 'achievements' ? 'is-active' : ''}
-                    data-testid="quest-tab-achievements"
-                    onClick={() => setQuestSubTab('achievements')}
-                  >
-                    🏆 {copy.questTabAchievements}{' '}
-                    {claimableEndlessCount > 0 ? `(${claimableEndlessCount})` : ''}
+                    {copy.claimAllBtn} {claimableQuestCount > 0 ? `(${claimableQuestCount})` : ''}
                   </button>
                 </div>
 

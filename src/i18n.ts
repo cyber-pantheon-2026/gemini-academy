@@ -23,7 +23,9 @@ export interface UiCopy {
   shopBoostsTitle: string;
   shopOwned: string;
   shopBuyBtn: string;
+  shopUpgradeRelicBtn: string;
   shopActivateBtn: string;
+  claimAllBtn: string;
   wingExpandBtn: string;
   wingUnlocked: string;
   wingReqRep: string;
@@ -173,7 +175,9 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     shopBoostsTitle: '限時算力增益道具',
     shopOwned: '已建造於校園',
     shopBuyBtn: '購買建造',
+    shopUpgradeRelicBtn: '強化奇蹟光環',
     shopActivateBtn: '立即啟動',
+    claimAllBtn: '✨ 一鍵領取全部',
     wingExpandBtn: '擴建解鎖翼區',
     wingUnlocked: '已開放',
     wingReqRep: '需聲望',
@@ -358,7 +362,9 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     shopBoostsTitle: 'Timed Compute Boosts',
     shopOwned: 'Built on Campus',
     shopBuyBtn: 'Build Relic',
+    shopUpgradeRelicBtn: 'Upgrade Relic Aura',
     shopActivateBtn: 'Activate',
+    claimAllBtn: '✨ Claim All',
     wingExpandBtn: 'Expand Wing',
     wingUnlocked: 'Expanded',
     wingReqRep: 'Rep Required',
@@ -543,7 +549,9 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     shopBoostsTitle: '時限ブーストアイテム',
     shopOwned: '建設済み',
     shopBuyBtn: '購入して設置',
+    shopUpgradeRelicBtn: '奇跡オーラ強化',
     shopActivateBtn: '即時発動',
+    claimAllBtn: '✨ 一括受取',
     wingExpandBtn: '翼区を拡張解放',
     wingUnlocked: '開放済み',
     wingReqRep: '必要名声',

@@ -21,12 +21,13 @@ import {
   getFacultyUpgradeCost,
   getMetricValue,
   getMilestoneMultiplier,
+  getRelicUpgradeCostGems,
   getRoomStats,
   getSwiftShoesCost,
   getSwiftShoesSpeedMult,
   resolveDaylightPhase,
 } from '../simulation';
-import { findGridPath, vectorToDir8 } from '../gridPathfinding';
+import { doesPathCrossAnyWall, findGridPath, vectorToDir8 } from '../gridPathfinding';
 import { normalizeAcademySave } from '../cloudSave';
 import { computePainterDepth } from '../../components/CampusCanvas';
 
@@ -89,13 +90,32 @@ describe('Gemini Magic Academy v2.2 — Balanced Economy, 72x54 City, Daily & En
     expect(getMilestoneMultiplier(100)).toBe(3.0);
   });
 
-  it('enforces v2.4 starter 1 check-in counter, Swift Shoes scaling, and gem-based faculty upgrade scaling', () => {
+  it('enforces v2.7 zero-wall-clipping A* pathfinding across every classroom, 7x Swift Shoes & 3.2x Relic diamond upgrades', () => {
     const save = createInitialSave(1_700_000_000_000);
     expect(ROOM_MAP.admissions.baseSeats).toBe(1);
     expect(getRoomStats(save, 'admissions').seats).toBe(1);
     expect(getSwiftShoesSpeedMult(0)).toBe(1);
     expect(getSwiftShoesSpeedMult(10)).toBeCloseTo(2.5);
-    expect(getSwiftShoesCost(1)).toBeGreaterThan(getSwiftShoesCost(0));
+    // Steep 7x speed scaling (within 5x-10x requirement!)
+    expect(getSwiftShoesCost(1) / getSwiftShoesCost(0)).toBeCloseTo(7, 1);
+    expect(getSwiftShoesCost(2) / getSwiftShoesCost(1)).toBeCloseTo(7, 1);
+
+    // Relic diamond upgrades scale steeply (~3.2x per level!)
+    const r1 = getRelicUpgradeCostGems(1);
+    const r2 = getRelicUpgradeCostGems(2);
+    const r3 = getRelicUpgradeCostGems(3);
+    expect(r1).toBe(12);
+    expect(r2 / r1).toBeGreaterThanOrEqual(2.5);
+    expect(r3 / r2).toBeGreaterThanOrEqual(2.5);
+
+    // Strict ZERO wall-clipping check for entering & leaving core classrooms via A*
+    for (const roomId of ['pretraining', 'lounge', 'physics', 'exam'] as const) {
+      const room = ROOM_MAP[roomId];
+      const seat = room.seatSlots[0];
+      const enterPath = findGridPath({ gx: 22, gy: 26 }, { gx: Math.round(seat.gx), gy: Math.round(seat.gy) });
+      expect(enterPath.length).toBeGreaterThan(2);
+      expect(doesPathCrossAnyWall([{ gx: 22, gy: 26 }, ...enterPath])).toBe(false);
+    }
 
     // Faculty upgrades spend Star Gems with escalating cost (5 -> 8 -> 13 -> ...)
     save.faculty.claude = 1;

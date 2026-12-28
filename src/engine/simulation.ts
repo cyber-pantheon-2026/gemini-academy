@@ -100,12 +100,18 @@ export function getLocalDateKey(nowMs = Date.now()): string {
 
 export const SWIFT_SHOES_MAX_LEVEL = 10;
 
+// v2.7 Steep 7x per-level scaling (within 5x-10x target!) for meaningful long-term speed progression
 export function getSwiftShoesCost(level: number): number {
-  return Math.round(250 * Math.pow(2.1, Math.max(0, level)));
+  return Math.round(1_500 * Math.pow(7, Math.max(0, level)));
 }
 
 export function getSwiftShoesSpeedMult(level: number): number {
   return 1 + Math.max(0, level) * 0.15;
+}
+
+// v2.7 Relic Diamond Upgrade Cost: steep 3.2x per level (12 -> 38 -> 123 -> 393 -> 1,258💎)
+export function getRelicUpgradeCostGems(currentLevel: number): number {
+  return Math.round(12 * Math.pow(3.2, Math.max(0, currentLevel - 1)));
 }
 
 export function createFreshDailyState(nowMs = Date.now()): DailyQuestState {
@@ -215,6 +221,7 @@ export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'):
     },
     unlockedWings: ['core'],
     ownedRelics: [],
+    relicLevels: {},
     swiftShoesLevel: 0,
     overclockUntil: 0,
     examCharmUntil: 0,
@@ -264,10 +271,11 @@ export function getRelicBonuses(save: AcademySave) {
   for (const id of save.ownedRelics || []) {
     const def = RELIC_MAP[id];
     if (!def) continue;
-    tuitionPct += def.tuitionBonusPct;
-    speedPct += def.speedBonusPct;
-    examPct += def.examBonusPct;
-    gemChancePct += def.gemChanceBonusPct;
+    const lvl = Math.max(1, (save.relicLevels || {})[id] || 1);
+    tuitionPct += def.tuitionBonusPct * lvl;
+    speedPct += def.speedBonusPct * lvl;
+    examPct += def.examBonusPct * lvl;
+    gemChancePct += def.gemChanceBonusPct * lvl;
   }
   return {
     tuitionMult: 1 + tuitionPct / 100,

@@ -72,20 +72,72 @@ function buildWalkableGrid(): boolean[][] {
 
 const WALKABLE_GRID = buildWalkableGrid();
 
-function crossesRoomWall(ax: number, ay: number, bx: number, by: number): boolean {
+export const CROSSROADS_PLAZAS = [
+  { cx: 21.5, cy: 26, r: 2.6 },
+  { cx: 46.5, cy: 26, r: 2.8 },
+  { cx: 46.5, cy: 16, r: 2.8 },
+  { cx: 46.5, cy: 36, r: 2.8 },
+];
+
+export function isInsideCrossroadsPlaza(gx: number, gy: number): boolean {
+  return CROSSROADS_PLAZAS.some(
+    (p) => Math.abs(gx - p.cx) <= p.r && Math.abs(gy - p.cy) <= p.r
+  );
+}
+
+/**
+ * STRICT v2.7 Wall-Collision Enforcement (ZERO wall clipping!):
+ *  - Rooms NEVER allow diagonal entry/exit across walls.
+ *  - Admissions Hall allows open south-edge entry (gy = y2 <-> y2+1).
+ *  - Every other room ONLY allows orthogonal passage through its exact doorway column/row!
+ */
+export function crossesRoomWall(ax: number, ay: number, bx: number, by: number): boolean {
   const findRoom = (x: number, y: number) =>
     ROOMS.find(
-      (r) => x >= r.rect.x1 && x <= r.rect.x2 && y >= r.rect.y1 && y <= r.rect.y2
+      (r) =>
+        x >= r.rect.x1 &&
+        x <= r.rect.x2 &&
+        y >= r.rect.y1 &&
+        y <= r.rect.y2 &&
+        !isInsideCrossroadsPlaza(x, y)
     );
   const rA = findRoom(ax, ay);
   const rB = findRoom(bx, by);
   if (rA && rB && rA.id !== rB.id) return true;
 
-  if (rA && !rB) {
-    return Math.abs(ax - rA.door.gx) > 1 || Math.abs(by - rA.door.gy) > 1;
-  }
-  if (!rA && rB) {
-    return Math.abs(bx - rB.door.gx) > 1 || Math.abs(ay - rB.door.gy) > 1;
+  const isDiagonal = ax !== bx && ay !== by;
+  const checkPortal = (r: (typeof ROOMS)[number], inX: number, inY: number, outX: number, outY: number) => {
+    if (isDiagonal) return true; // Never clip diagonally through walls or doorframes!
+    if (r.kind === 'admissions') {
+      // Admissions is open-front along its south corridor border (y2 <-> y2+1)
+      return !(inY === r.rect.y2 && outY === r.rect.y2 + 1 && inX === outX);
+    }
+    // South or North doorway
+    if (r.door.gy > r.rect.y2) {
+      return !(inX === r.door.gx && outX === r.door.gx && inY === r.rect.y2 && outY === r.door.gy);
+    }
+    if (r.door.gy < r.rect.y1) {
+      return !(inX === r.door.gx && outX === r.door.gx && inY === r.rect.y1 && outY === r.door.gy);
+    }
+    // West or East doorway
+    if (r.door.gx < r.rect.x1) {
+      return !(inY === r.door.gy && outY === r.door.gy && inX === r.rect.x1 && outX === r.door.gx);
+    }
+    return !(inY === r.door.gy && outY === r.door.gy && inX === r.rect.x2 && outX === r.door.gx);
+  };
+
+  if (rA && !rB) return checkPortal(rA, ax, ay, bx, by);
+  if (!rA && rB) return checkPortal(rB, bx, by, ax, ay);
+  return false;
+}
+
+export function doesPathCrossAnyWall(path: GridPoint[]): boolean {
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    if (crossesRoomWall(Math.round(a.gx), Math.round(a.gy), Math.round(b.gx), Math.round(b.gy))) {
+      return true;
+    }
   }
   return false;
 }

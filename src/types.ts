@@ -328,6 +328,7 @@ export interface AcademySave {
   audio: AudioSettings;
   unlockedWings: WingId[];
   ownedRelics: RelicId[];
+  relicLevels: Partial<Record<RelicId, number>>;
   swiftShoesLevel: number;
   overclockUntil: number;
   examCharmUntil: number;
@@ -377,6 +378,8 @@ export interface StudentAgent {
   queueSlotIndex?: number;
   isSleeping?: boolean;
   sleepSec?: number;
+  sleepTargetSec?: number;
+  sleptThisClass?: boolean;
   wakeFlashSec?: number;
   benchSide?: 0 | 1;
   diningPhase?: 'ordering' | 'eating';
