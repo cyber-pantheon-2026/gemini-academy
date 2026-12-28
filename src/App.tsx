@@ -1116,11 +1116,52 @@ export default function App() {
               </strong>
             </div>
             <div className="stat-row">
+              <span>{copy.charStatus}</span>
+              <strong
+                style={{
+                  color: inspectedChar.isAngryWalkout
+                    ? '#F87171'
+                    : inspectedChar.isSleeping
+                      ? '#C084FC'
+                      : inspectedChar.stage === 'leaving' || inspectedChar.hasWizardHat
+                        ? '#4ADE80'
+                        : inspectedChar.diningPhase === 'ordering'
+                          ? '#F59E0B'
+                          : '#FDE047',
+                }}
+              >
+                {(() => {
+                  if (inspectedChar.isAngryWalkout) return copy.statusAngryWalkout;
+                  if (inspectedChar.stage === 'leaving') return copy.statusGraduated;
+                  if (inspectedChar.isSleeping) return copy.statusSleeping;
+                  if (inspectedChar.stage === 'queuing') return copy.statusQueuing;
+                  if (inspectedChar.stage === 'walking') return copy.statusWalking;
+                  if (inspectedChar.stage === 'examining') return copy.statusExamining;
+                  if (inspectedChar.stage === 'deploying') return copy.statusDeploying;
+                  if (inspectedChar.stage === 'resting') {
+                    return inspectedChar.diningPhase === 'ordering'
+                      ? copy.statusOrdering
+                      : copy.statusEating;
+                  }
+                  if (inspectedChar.stage === 'training') {
+                    return inspectedChar.roomId === 'admissions'
+                      ? copy.statusAdmitting
+                      : copy.statusStudying;
+                  }
+                  return copy.statusWalking;
+                })()}
+              </strong>
+            </div>
+            <div className="stat-row">
               <span>{copy.charDestination}</span>
               <strong>
-                {ROOM_MAP[inspectedChar.roomId]
-                  ? `${ROOM_MAP[inspectedChar.roomId].icon} ${pickText(ROOM_MAP[inspectedChar.roomId].name, locale)}`
-                  : '—'}
+                {inspectedChar.stage === 'leaving'
+                  ? inspectedChar.isAngryWalkout
+                    ? copy.charDestGateAngry
+                    : copy.charDestGateGrad
+                  : ROOM_MAP[inspectedChar.roomId]
+                    ? `${ROOM_MAP[inspectedChar.roomId].icon} ${pickText(ROOM_MAP[inspectedChar.roomId].name, locale)}`
+                    : '—'}
               </strong>
             </div>
             <div className="stat-row">

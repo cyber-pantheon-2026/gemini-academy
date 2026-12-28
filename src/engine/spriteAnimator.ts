@@ -142,6 +142,9 @@ export class SpriteAnimator {
       stone_floor: './assets/tiles/tile_stone_floor.png',
       star_carpet: './assets/tiles/tile_star_carpet.png',
       lab_rune: './assets/tiles/tile_lab_rune.png',
+      wood_oak: './assets/tiles/tile_wood_oak.png',
+      wood_walnut: './assets/tiles/tile_wood_walnut.png',
+      wood_mahogany: './assets/tiles/tile_wood_mahogany.png',
     };
     for (const [key, src] of Object.entries(directTiles)) {
       const img = new Image();
@@ -264,10 +267,13 @@ export class SpriteAnimator {
 
       if (manifest.tiles) {
         for (const [key, entry] of Object.entries(manifest.tiles)) {
+          if (!entry?.file) continue;
           const img = new Image();
           img.src = resolveAssetPath(entry.file);
           img.onload = () => {
             this.tileImages[key] = img;
+            const shortKey = key.replace(/^tile_/, '');
+            if (shortKey !== key) this.tileImages[shortKey] = img;
             this.notifyTileLoaded();
           };
         }

@@ -35,6 +35,20 @@ export interface UiCopy {
   charModelCode: string;
   charRace: string;
   charDestination: string;
+  charStatus: string;
+  charDestGateGrad: string;
+  charDestGateAngry: string;
+  statusAdmitting: string;
+  statusQueuing: string;
+  statusWalking: string;
+  statusOrdering: string;
+  statusEating: string;
+  statusStudying: string;
+  statusSleeping: string;
+  statusExamining: string;
+  statusDeploying: string;
+  statusGraduated: string;
+  statusAngryWalkout: string;
   charImpatience: string;
   swiftShoesTitle: string;
   swiftShoesDesc: string;
@@ -206,6 +220,20 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     charModelCode: '模型代號',
     charRace: '種族／花色',
     charDestination: '當前目的地',
+    charStatus: '當前狀態',
+    charDestGateGrad: '🎓 學院大門（離校中）',
+    charDestGateAngry: '🚪 學院大門（氣憤離校）',
+    statusAdmitting: '📋 報到登記中',
+    statusQueuing: '⏳ 排隊等候中',
+    statusWalking: '🐾 步行前往中',
+    statusOrdering: '🍜 食堂點餐中',
+    statusEating: '😋 享用拉麵中',
+    statusStudying: '✨ 認真上課中',
+    statusSleeping: '💤 打瞌睡偷懶中',
+    statusExamining: '📝 評鑑考試中',
+    statusDeploying: '🚀 正式上線中',
+    statusGraduated: '🎓 已畢業離校',
+    statusAngryWalkout: '💢 氣憤退學中',
     charImpatience: '不耐煩指數',
     swiftShoesTitle: '星光迅捷鞋',
     swiftShoesDesc: '永久提升全校哈基米步速（每級 +15%，最高 Lv.10）',
@@ -431,6 +459,20 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     charModelCode: 'Agent Codename',
     charRace: 'Variant / House',
     charDestination: 'Destination',
+    charStatus: 'Current Status',
+    charDestGateGrad: '🎓 Academy Gate (Leaving)',
+    charDestGateAngry: '🚪 Academy Gate (Walkout)',
+    statusAdmitting: '📋 Checking In',
+    statusQueuing: '⏳ Queuing',
+    statusWalking: '🐾 Walking',
+    statusOrdering: '🍜 Ordering Food',
+    statusEating: '😋 Eating Ramen',
+    statusStudying: '✨ Studying Hard',
+    statusSleeping: '💤 Dozing Off',
+    statusExamining: '📝 Taking Exam',
+    statusDeploying: '🚀 Deploying Live',
+    statusGraduated: '🎓 Graduated',
+    statusAngryWalkout: '💢 Angry Walkout',
     charImpatience: 'Impatience',
     swiftShoesTitle: 'Starlight Swift Shoes',
     swiftShoesDesc: 'Permanently boosts walking speed for all Gemini cats (+15%/lv, max Lv.10)',
@@ -656,6 +698,20 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     charModelCode: 'エージェント名',
     charRace: '種族・カラー',
     charDestination: '現在の目的地',
+    charStatus: '現在の状態',
+    charDestGateGrad: '🎓 学院正門（下校中）',
+    charDestGateAngry: '🚪 学院正門（怒って退学）',
+    statusAdmitting: '📋 入学手続き中',
+    statusQueuing: '⏳ 行列で待機中',
+    statusWalking: '🐾 移動中',
+    statusOrdering: '🍜 食堂で注文中',
+    statusEating: '😋 ラーメン堪能中',
+    statusStudying: '✨ 真面目に受講中',
+    statusSleeping: '💤 居眠り中',
+    statusExamining: '📝 評価試験中',
+    statusDeploying: '🚀 本番デプロイ中',
+    statusGraduated: '🎓 卒業・下校中',
+    statusAngryWalkout: '💢 怒って退学中',
     charImpatience: 'イライラ度',
     swiftShoesTitle: '星光の俊足シューズ',
     swiftShoesDesc: '全生徒の歩行速度を恒久強化（Lv毎に+15%、最大Lv.10）',

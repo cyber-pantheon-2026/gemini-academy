@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "2.7",
+  "schemaVersion": "2.8",
   "directions": [
     "S",
     "SW",
@@ -118,6 +118,21 @@
       "file": "tiles/tile_meadow_grass.png",
       "w": 256,
       "h": 128
+    },
+    "wood_oak": {
+      "file": "tiles/tile_wood_oak.png",
+      "w": 256,
+      "h": 128
+    },
+    "wood_walnut": {
+      "file": "tiles/tile_wood_walnut.png",
+      "w": 256,
+      "h": 128
+    },
+    "wood_mahogany": {
+      "file": "tiles/tile_wood_mahogany.png",
+      "w": 256,
+      "h": 128
     }
   },
   "props": {
@@ -142,7 +157,8 @@
       "h": 160,
       "anchorX": 80,
       "anchorY": 152,
-      "facing": "SW"
+      "frontCrestFacing": "SW",
+      "readingSlopeFacing": "NE"
     },
     "dorm_bed": {
       "file": "tiles/prop_dorm_bed.png",
@@ -319,6 +335,32 @@
         "anchorX": 80,
         "anchorY": 152,
         "facing": "SW"
+      },
+      "podium_dais": {
+        "file": "arch/prop_podium_dais.png",
+        "w": 256,
+        "h": 160,
+        "anchorX": 128,
+        "anchorY": 152,
+        "orientation": "isometric-ne"
+      },
+      "blackboard_ne": {
+        "file": "arch/prop_blackboard_ne.png",
+        "w": 256,
+        "h": 256,
+        "anchorX": 128,
+        "anchorY": 128,
+        "wall": "NE",
+        "slope": 0.5
+      },
+      "bulletin_ne": {
+        "file": "arch/prop_bulletin_ne.png",
+        "w": 192,
+        "h": 192,
+        "anchorX": 96,
+        "anchorY": 96,
+        "wall": "NE",
+        "slope": 0.5
       }
     }
   },

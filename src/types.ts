@@ -402,6 +402,7 @@ export interface StudentAgent {
   orderProgress?: number;
   hasWizardHat: boolean;
   examResult?: 'pass' | 'fail' | null;
+  isAngryWalkout?: boolean;
 }
 
 export interface InspectedCharacter {
@@ -417,6 +418,10 @@ export interface InspectedCharacter {
   impatiencePct?: number;
   progress?: number;
   petBoosted?: boolean;
+  isSleeping?: boolean;
+  diningPhase?: 'ordering' | 'eating';
+  hasWizardHat?: boolean;
+  isAngryWalkout?: boolean;
 }
 
 export interface CollectibleOrb {

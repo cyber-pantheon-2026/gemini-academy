@@ -44,6 +44,41 @@ import type {
   WingId,
 } from '../types';
 
+function getRoomWoodTileKey(roomId: RoomId): 'wood_oak' | 'wood_walnut' | 'wood_mahogany' {
+  if (roomId === 'admissions' || roomId === 'lounge' || roomId === 'festival_plaza') {
+    return 'wood_oak';
+  }
+  if (
+    roomId === 'physics' ||
+    roomId === 'robotics' ||
+    roomId === 'rlhf' ||
+    roomId === 'context_lib' ||
+    roomId === 'exam'
+  ) {
+    return 'wood_mahogany';
+  }
+  return 'wood_walnut';
+}
+
+function createRadialGlowSprite(innerColor: string, midColor: string): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const gctx = c.getContext('2d');
+  if (!gctx) return null;
+  const grad = gctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+  grad.addColorStop(0, innerColor);
+  grad.addColorStop(0.45, midColor);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  gctx.fillStyle = grad;
+  gctx.fillRect(0, 0, 64, 64);
+  return c;
+}
+
+const WARM_GLOW_SPRITE = createRadialGlowSprite('rgba(255, 224, 145, 0.92)', 'rgba(255, 168, 76, 0.36)');
+const STAR_GLOW_SPRITE = createRadialGlowSprite('rgba(165, 228, 255, 0.88)', 'rgba(139, 92, 246, 0.34)');
+
 export const MIN_ZOOM = 0.22;
 export const MAX_ZOOM = 3.2;
 
@@ -120,17 +155,37 @@ interface ForestDecorItem {
 
 function buildOutdoorForest(): ForestDecorItem[] {
   const items: ForestDecorItem[] = [];
-  const isInsideCastle = (gx: number, gy: number) =>
-    gx >= 1 && gx <= GRID_W - 2 && gy >= 1 && gy <= GRID_H - 2;
+  const isInsideMainCastle = (gx: number, gy: number) =>
+    (gx >= 20 && gx <= GRID_W - 2 && gy >= 1 && gy <= GRID_H - 2) ||
+    (gx >= 13 && gx <= 21 && gy >= 20 && gy <= 32);
+  // Exclude the two independent Front Courtyard Landmarks (production NE: 4..12,14..23 & exam SW: 4..12,29..38) + 1-tile garden walk border
+  const isInsideCourtyardLandmark = (gx: number, gy: number) =>
+    (gx >= 3 && gx <= 13 && gy >= 13 && gy <= 24) ||
+    (gx >= 3 && gx <= 13 && gy >= 28 && gy <= 39);
   const isOnForestRoad = (gx: number, gy: number) => gx >= 0 && gx <= 14 && gy >= 24 && gy <= 28;
+
+  // Curated warm glowing street lamps lining the Grand Entrance Boulevard!
+  for (const lx of [2, 6, 11]) {
+    items.push({ gx: lx, gy: 24.1, kind: 'lamp' });
+    items.push({ gx: lx, gy: 27.9, kind: 'lamp' });
+  }
 
   for (let gy = -FOREST_PAD; gy <= GRID_H + FOREST_PAD; gy += 2) {
     for (let gx = 0; gx <= GRID_W + FOREST_PAD; gx += 2) {
-      if (isInsideCastle(gx, gy) || isOnForestRoad(gx, gy)) continue;
+      if (isInsideMainCastle(gx, gy) || isInsideCourtyardLandmark(gx, gy) || isOnForestRoad(gx, gy)) continue;
       const hash = Math.abs(Math.sin(gx * 12.9898 + gy * 78.233) * 43758.5453) % 1;
+      const nearFrontCourtyard = gx >= 1 && gx <= 19 && gy >= 10 && gy <= 42;
       const nearBorder =
         gx >= 0 && gx <= GRID_W + 1 && gy >= -2 && gy <= GRID_H + 1;
-      if (nearBorder) {
+      if (nearFrontCourtyard) {
+        if (hash < 0.34) {
+          items.push({ gx: gx + 0.25, gy: gy - 0.2, kind: hash < 0.18 ? 'magic_tree_1' : 'magic_tree_2' });
+        } else if (hash < 0.62) {
+          items.push({ gx, gy, kind: 'hedge_flower' });
+        } else if (hash < 0.78) {
+          items.push({ gx, gy, kind: 'lamp' });
+        }
+      } else if (nearBorder) {
         if ((gx + gy) % 4 === 0) {
           items.push({ gx, gy, kind: 'hedge_flower' });
         } else if (hash < 0.25) {
@@ -663,8 +718,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               const isRoomActive = wingUnlocked && Boolean(s.rooms[room.id]?.unlocked);
               fill = !isRoomActive ? '#1C173B' : (gx + gy) % 2 === 0 ? room.floorA : room.floorB;
               stroke = 'rgba(255,255,255,0.06)';
-              tileKey =
-                room.kind === 'training'
+              const woodKey = getRoomWoodTileKey(room.id);
+              tileKey = spriteAnimator.getTileImage(woodKey)
+                ? woodKey
+                : room.kind === 'training'
                   ? 'lab_rune'
                   : room.kind === 'production'
                     ? 'star_carpet'
@@ -910,6 +967,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                   });
                 }
                 st.stage = 'leaving';
+                st.isAngryWalkout = true;
                 st.waitSec = 0;
                 st.queueSlotIndex = undefined;
                 st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 26 });
@@ -1009,7 +1067,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         if (st.progress >= 1) {
           const roomStats = getRoomStats(s, st.roomId);
           const vMult = CAT_VARIANT_MAP[st.variantId]?.outputMultiplier ?? 1;
-          const northUnlocked = s.unlockedWings.includes('north_sanctum');
+          const examUnlocked = Boolean(s.rooms.exam?.unlocked);
+          const prodUnlocked = Boolean(s.rooms.production?.unlocked);
           const agiUnlocked = s.unlockedWings.includes('agi_spire') && s.rooms.ultra_gate?.unlocked;
 
           if (st.stage === 'training') {
@@ -1031,8 +1090,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               addPopup(st.gx, st.gy - 0.5, `+${formatNumber(gold)}G`, '#FACC15');
               st.completedCourses += 1;
 
-              if (northUnlocked) {
+              if (examUnlocked) {
                 routeStudentToRoom(st, 'exam', s);
+              } else if (prodUnlocked) {
+                routeStudentToRoom(st, 'production', s);
               } else {
                 st.hasWizardHat = true;
                 const starterGradGold = Math.max(6, Math.round(14 * vMult * relics.tuitionMult));
@@ -1071,7 +1132,16 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               spawnBurst(st.gx, st.gy, 'star4', '#FDE047', 12);
               spawnBurst(st.gx, st.gy, 'ring', '#4ADE80', 2);
               addPopup(st.gx, st.gy - 0.8, `PASS! ✨ +${formatNumber(examGold)}G`, '#4ADE80');
-              routeStudentToRoom(st, agiUnlocked ? 'ultra_gate' : 'production', s);
+              if (agiUnlocked) {
+                routeStudentToRoom(st, 'ultra_gate', s);
+              } else if (prodUnlocked) {
+                routeStudentToRoom(st, 'production', s);
+              } else {
+                st.hasWizardHat = true;
+                prodCbRef.current(st.variantId, Math.max(20, examGold), false);
+                st.stage = 'leaving';
+                st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 26 });
+              }
             } else {
               // Rich multi-layered experiment/exam failure VFX: 8 expanding dark-purple smoke puffs + 6 crimson-gold electric spark bolts!
               st.examResult = 'fail';
@@ -1093,7 +1163,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 roomId: 'lounge',
               });
             }
-            routeStudentToRoom(st, st.completedCourses > 0 && northUnlocked ? 'exam' : pickTrainingRoom(s), s);
+            routeStudentToRoom(st, st.completedCourses > 0 && examUnlocked ? 'exam' : pickTrainingRoom(s), s);
           } else if (st.stage === 'deploying') {
             st.hasWizardHat = true;
             const prodGold = Math.round(roomStats.outputGold * vMult * 1.5);
@@ -1109,7 +1179,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               '#FDE047'
             );
             st.stage = 'leaving';
-            st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 45, gy: 16 });
+            st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 26 });
           }
         }
         nextStudents.push(st);
@@ -1392,110 +1462,67 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const totalX = room.rect.x2 - room.rect.x1 + 1;
         const totalY = room.rect.y2 - room.rect.y1 + 1;
 
-        // NE back wall (nw -> ne along y = wallY0; image bottom edge (0,128)->(256,256) aligns with pStart -> pEnd!)
-        for (let offset = 0; offset < totalX; offset += SEG) {
-          const span = Math.min(SEG, totalX - offset);
-          const gxStart = wallX0 + offset;
-          const pStart = gridToIso(gxStart, wallY0);
-          if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
-
-          const segMidGx = gxStart + span / 2;
-          if (isInsideCrossroadsPlaza(segMidGx, wallY0)) continue; // Carve spacious Crossroads Plaza cutout!
-          const isDoorSeg = room.door.gy <= room.rect.y1 && Math.abs(room.door.gx - segMidGx) <= 1.55;
-          const segIdx = Math.floor(offset / SEG);
-          const midSegIdx = Math.floor(totalX / (SEG * 2));
-          const img = isDoorSeg
-            ? (isDoorOpenNow ? wallDoorOpenNE : wallDoorNE) ?? wallStoneNE
-            : isActive && segIdx === midSegIdx && wallPaintNE
-              ? wallPaintNE
-              : isActive && segIdx % 2 === 1 && wallWinNE
-                ? wallWinNE
-                : wallStoneNE;
-          if (img) {
-            const frac = span / SEG;
-            drawables.push({
-              depth: computePainterDepth(segMidGx, wallY0, -18),
-              draw: () => {
-                ctx.save();
-                if (!isActive) ctx.globalAlpha = 0.7;
-                if (frac >= 0.99) {
-                  ctx.drawImage(img, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S + 0.8, S + 0.4);
-                } else {
-                  ctx.drawImage(img, 0, 0, 256 * frac, 256, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S * frac + 0.8, S + 0.4);
-                }
-                ctx.restore();
-              },
-            });
+        // Clip a 1D wall run [a, b] against all Crossroads Plaza cutouts intersecting the fixed coordinate
+        const subtractIntervals = (
+          a: number,
+          b: number,
+          cuts: Array<[number, number]>
+        ): Array<[number, number]> => {
+          let runs: Array<[number, number]> = [[a, b]];
+          for (const [c1, c2] of cuts) {
+            const next: Array<[number, number]> = [];
+            for (const [r1, r2] of runs) {
+              if (c2 <= r1 + 0.01 || c1 >= r2 - 0.01) {
+                next.push([r1, r2]);
+              } else {
+                if (c1 > r1 + 0.01) next.push([r1, c1]);
+                if (c2 < r2 - 0.01) next.push([c2, r2]);
+              }
+            }
+            runs = next;
           }
-        }
+          return runs;
+        };
 
-        // NW back wall (nw -> sw along x = wallX0; image bottom edge (0,256)->(256,128) aligns with pBot -> pTop!)
-        for (let offset = 0; offset < totalY; offset += SEG) {
-          const span = Math.min(SEG, totalY - offset);
-          const gyStart = wallY0 + offset;
-          const pTop = gridToIso(wallX0, gyStart);
-          if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
+        const getPlazaXCutsAtY = (yPos: number): Array<[number, number]> =>
+          CROSSROADS_PLAZAS.filter((pz) => {
+            const py1 = Math.ceil(pz.cy - pz.r) - 0.5;
+            const py2 = Math.floor(pz.cy + pz.r) + 0.5;
+            return yPos > py1 + 0.05 && yPos < py2 - 0.05;
+          }).map((pz) => [Math.ceil(pz.cx - pz.r) - 0.5, Math.floor(pz.cx + pz.r) + 0.5]);
 
-          const segMidGy = gyStart + span / 2;
-          if (isInsideCrossroadsPlaza(wallX0, segMidGy)) continue; // Carve spacious Crossroads Plaza cutout!
-          const isDoorSeg = room.door.gx <= room.rect.x1 && Math.abs(room.door.gy - segMidGy) <= 1.55;
-          const segIdx = Math.floor(offset / SEG);
-          const img = isDoorSeg
-            ? (isDoorOpenNow ? wallDoorOpenNW : wallDoorNW) ?? wallStoneNW
-            : isActive && segIdx % 2 === 1 && wallWinNW
-              ? wallWinNW
-              : wallStoneNW;
-          if (img) {
-            const frac = span / SEG;
-            drawables.push({
-              depth: computePainterDepth(wallX0, segMidGy, -18),
-              draw: () => {
-                ctx.save();
-                if (!isActive) ctx.globalAlpha = 0.7;
-                if (frac >= 0.99) {
-                  ctx.drawImage(img, pTop.x - S - 0.4, pTop.y - S / 2 - 0.2, S + 0.8, S + 0.4);
-                } else {
-                  ctx.drawImage(
-                    img,
-                    256 * (1 - frac),
-                    0,
-                    256 * frac,
-                    256,
-                    pTop.x - S * frac - 0.4,
-                    pTop.y - S / 2 - 0.2,
-                    S * frac + 0.8,
-                    S + 0.4
-                  );
-                }
-                ctx.restore();
-              },
-            });
-          }
-        }
+        const getPlazaYCutsAtX = (xPos: number): Array<[number, number]> =>
+          CROSSROADS_PLAZAS.filter((pz) => {
+            const px1 = Math.ceil(pz.cx - pz.r) - 0.5;
+            const px2 = Math.floor(pz.cx + pz.r) + 0.5;
+            return xPos > px1 + 0.05 && xPos < px2 - 0.05;
+          }).map((pz) => [Math.ceil(pz.cy - pz.r) - 0.5, Math.floor(pz.cy + pz.r) + 0.5]);
 
-        // v2.6 Front Corridor Wall + Real Doorway for ALL non-admissions classrooms that have a south corridor door (blue line + red circle!)
-        if (room.kind !== 'admissions' && room.door.gy > room.rect.y2) {
-          const frontWallY = room.rect.y2 + 0.5;
-          for (let offset = 0; offset < totalX; offset += SEG) {
-            const span = Math.min(SEG, totalX - offset);
-            const gxStart = wallX0 + offset;
-            const pStart = gridToIso(gxStart, frontWallY);
+        // NE back wall (nw -> ne along y = wallY0; cleanly clipped at exact plaza cutout boundaries!)
+        for (const [runA, runB] of subtractIntervals(wallX0, wallX0 + totalX, getPlazaXCutsAtY(wallY0))) {
+          for (let gxStart = runA; gxStart < runB - 0.01; gxStart += SEG) {
+            const span = Math.min(SEG, runB - gxStart);
+            const pStart = gridToIso(gxStart, wallY0);
             if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
 
             const segMidGx = gxStart + span / 2;
-            if (isInsideCrossroadsPlaza(segMidGx, frontWallY)) continue; // Carve spacious Crossroads Plaza cutout!
-            const isDoorSeg = Math.abs(room.door.gx - segMidGx) <= 1.55;
+            const isDoorSeg = room.door.gy <= room.rect.y1 && Math.abs(room.door.gx - segMidGx) <= 1.55;
+            const segIdx = Math.floor((gxStart - wallX0) / SEG);
+            const midSegIdx = Math.floor(totalX / (SEG * 2));
             const img = isDoorSeg
               ? (isDoorOpenNow ? wallDoorOpenNE : wallDoorNE) ?? wallStoneNE
-              : wallStoneNE;
+              : isActive && segIdx === midSegIdx && wallPaintNE
+                ? wallPaintNE
+                : isActive && segIdx % 2 === 1 && wallWinNE
+                  ? wallWinNE
+                  : wallStoneNE;
             if (img) {
               const frac = span / SEG;
               drawables.push({
-                depth: computePainterDepth(segMidGx, frontWallY, 4),
+                depth: computePainterDepth(segMidGx, wallY0, -18),
                 draw: () => {
                   ctx.save();
-                  // Slight cutaway translucency on non-door front wall so classroom interior remains richly readable
-                  ctx.globalAlpha = !isActive ? 0.55 : isDoorSeg ? 0.96 : 0.84;
+                  if (!isActive) ctx.globalAlpha = 0.7;
                   if (frac >= 0.99) {
                     ctx.drawImage(img, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S + 0.8, S + 0.4);
                   } else {
@@ -1508,7 +1535,85 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
-        // Gothic Stone Corner Pillars (128x256, anchorX=64, anchorY=244 -> matches 42px wall cornice cleanly!)
+        // NW back wall (nw -> sw along x = wallX0; cleanly clipped at exact plaza cutout boundaries!)
+        for (const [runA, runB] of subtractIntervals(wallY0, wallY0 + totalY, getPlazaYCutsAtX(wallX0))) {
+          for (let gyStart = runA; gyStart < runB - 0.01; gyStart += SEG) {
+            const span = Math.min(SEG, runB - gyStart);
+            const pTop = gridToIso(wallX0, gyStart);
+            if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
+
+            const segMidGy = gyStart + span / 2;
+            const isDoorSeg = room.door.gx <= room.rect.x1 && Math.abs(room.door.gy - segMidGy) <= 1.55;
+            const segIdx = Math.floor((gyStart - wallY0) / SEG);
+            const img = isDoorSeg
+              ? (isDoorOpenNow ? wallDoorOpenNW : wallDoorNW) ?? wallStoneNW
+              : isActive && segIdx % 2 === 1 && wallWinNW
+                ? wallWinNW
+                : wallStoneNW;
+            if (img) {
+              const frac = span / SEG;
+              drawables.push({
+                depth: computePainterDepth(wallX0, segMidGy, -18),
+                draw: () => {
+                  ctx.save();
+                  if (!isActive) ctx.globalAlpha = 0.7;
+                  if (frac >= 0.99) {
+                    ctx.drawImage(img, pTop.x - S - 0.4, pTop.y - S / 2 - 0.2, S + 0.8, S + 0.4);
+                  } else {
+                    ctx.drawImage(
+                      img,
+                      256 * (1 - frac),
+                      0,
+                      256 * frac,
+                      256,
+                      pTop.x - S * frac - 0.4,
+                      pTop.y - S / 2 - 0.2,
+                      S * frac + 0.8,
+                      S + 0.4
+                    );
+                  }
+                  ctx.restore();
+                },
+              });
+            }
+          }
+        }
+
+        // v2.6 Front Corridor Wall + Real Doorway for ALL non-admissions classrooms that have a south corridor door
+        if (room.kind !== 'admissions' && room.door.gy > room.rect.y2) {
+          const frontWallY = room.rect.y2 + 0.5;
+          for (const [runA, runB] of subtractIntervals(wallX0, wallX0 + totalX, getPlazaXCutsAtY(frontWallY))) {
+            for (let gxStart = runA; gxStart < runB - 0.01; gxStart += SEG) {
+              const span = Math.min(SEG, runB - gxStart);
+              const pStart = gridToIso(gxStart, frontWallY);
+              if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
+
+              const segMidGx = gxStart + span / 2;
+              const isDoorSeg = Math.abs(room.door.gx - segMidGx) <= 1.55;
+              const img = isDoorSeg
+                ? (isDoorOpenNow ? wallDoorOpenNE : wallDoorNE) ?? wallStoneNE
+                : wallStoneNE;
+              if (img) {
+                const frac = span / SEG;
+                drawables.push({
+                  depth: computePainterDepth(segMidGx, frontWallY, 4),
+                  draw: () => {
+                    ctx.save();
+                    ctx.globalAlpha = !isActive ? 0.55 : isDoorSeg ? 0.96 : 0.84;
+                    if (frac >= 0.99) {
+                      ctx.drawImage(img, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S + 0.8, S + 0.4);
+                    } else {
+                      ctx.drawImage(img, 0, 0, 256 * frac, 256, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S * frac + 0.8, S + 0.4);
+                    }
+                    ctx.restore();
+                  },
+                });
+              }
+            }
+          }
+        }
+
+        // Gothic Stone Corner Pillars (skip corners carved away by Crossroads Plazas; plazas place their own 8 symmetric pillars!)
         if (pillarImg) {
           const corners: Array<[number, number]> = [
             [wallX0, wallY0],
@@ -1516,6 +1621,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             [wallX0, room.rect.y2 + 0.5],
           ];
           for (const [cgx, cgy] of corners) {
+            if (isInsideCrossroadsPlaza(cgx, cgy)) continue;
             const cp = gridToIso(cgx, cgy);
             if (!isIsoVisible(cp.x, cp.y, 90)) continue;
             drawables.push({
@@ -1552,14 +1658,65 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             { gx: room.rect.x1 + 0.55, gy: room.rect.y2 - 0.55, img: plants[roomSeed % 3], sz: 36 + (roomSeed % 3) * 3 },
             { gx: room.rect.x2 - 0.55, gy: room.rect.y2 - 0.55, img: plants[(roomSeed + 1) % 3], sz: 36 + ((roomSeed + 1) % 3) * 3 },
           ];
-          // Enlarged Teacher Lectern ONLY in assignable classrooms (training & exam rooms!)
+          // Enlarged Teacher Lectern + v2.8 Raised Wooden Dais + Wall-Mounted Blackboard & Bulletin Board ONLY in classrooms!
           if (room.kind === 'training' || room.kind === 'exam') {
-            decorSpots.push({
-              gx: room.lectern.gx,
-              gy: room.lectern.gy,
-              img: lecternImg,
-              sz: 54,
-            });
+            const daisImg = spriteAnimator.getArchImage('prop_podium_dais') ?? spriteAnimator.getPropImage('podium_dais');
+            const blackboardImg = spriteAnimator.getArchImage('prop_blackboard_ne') ?? spriteAnimator.getPropImage('blackboard_ne');
+            const bulletinImg = spriteAnimator.getArchImage('prop_bulletin_ne') ?? spriteAnimator.getPropImage('bulletin_ne');
+            const rotatedPodiumImg = spriteAnimator.getArchImage('prop_podium') ?? lecternImg;
+
+            if (daisImg) {
+              const dp = gridToIso(room.lectern.gx, room.lectern.gy);
+              if (isIsoVisible(dp.x, dp.y, 110)) {
+                drawables.push({
+                  depth: computePainterDepth(room.lectern.gx, room.lectern.gy, -22),
+                  draw: () => {
+                    const dw = 112;
+                    const dh = daisImg.naturalWidth > 0 ? dw * (daisImg.naturalHeight / daisImg.naturalWidth) : 56;
+                    ctx.drawImage(daisImg, dp.x - dw / 2, dp.y - dh * 0.56, dw, dh);
+                  },
+                });
+              }
+            }
+            if (blackboardImg) {
+              const bp = gridToIso(room.lectern.gx + 0.15, room.rect.y1 - 0.12);
+              if (isIsoVisible(bp.x, bp.y, 110)) {
+                drawables.push({
+                  depth: computePainterDepth(room.lectern.gx + 0.15, room.rect.y1 - 0.12, -15),
+                  draw: () => {
+                    const bw = 78;
+                    const bh = blackboardImg.naturalWidth > 0 ? bw * (blackboardImg.naturalHeight / blackboardImg.naturalWidth) : 78;
+                    ctx.drawImage(blackboardImg, bp.x - bw / 2, bp.y - bh + 12, bw, bh);
+                  },
+                });
+              }
+            }
+            if (bulletinImg) {
+              const bulP = gridToIso(room.lectern.gx - 2.25, room.rect.y1 - 0.12);
+              if (isIsoVisible(bulP.x, bulP.y, 90)) {
+                drawables.push({
+                  depth: computePainterDepth(room.lectern.gx - 2.25, room.rect.y1 - 0.12, -15),
+                  draw: () => {
+                    const bw = 54;
+                    const bh = bulletinImg.naturalWidth > 0 ? bw * (bulletinImg.naturalHeight / bulletinImg.naturalWidth) : 54;
+                    ctx.drawImage(bulletinImg, bulP.x - bw / 2, bulP.y - bh + 12, bw, bh);
+                  },
+                });
+              }
+            }
+            const lp = gridToIso(room.lectern.gx, room.lectern.gy);
+            if (rotatedPodiumImg && isIsoVisible(lp.x, lp.y, 90)) {
+              const liftY = daisImg ? 5 : 0;
+              drawables.push({
+                depth: computePainterDepth(room.lectern.gx, room.lectern.gy, 0),
+                draw: () => {
+                  const sz = 54;
+                  const aspect = rotatedPodiumImg.naturalWidth > 0 ? rotatedPodiumImg.naturalHeight / rotatedPodiumImg.naturalWidth : 1;
+                  const dH = sz * aspect;
+                  ctx.drawImage(rotatedPodiumImg, lp.x - sz / 2, lp.y - dH + 12 - liftY, sz, dH);
+                },
+              });
+            }
           }
           for (const d of decorSpots) {
             const dp = gridToIso(d.gx, d.gy);
@@ -1690,11 +1847,137 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         }
       }
 
-      // 2c-bis. Crossroads Plaza Benches & Potted Plants framing the 4 spacious atrium cutouts!
+      // 2c-bis. v2.8 Enclosed Crossroads Plaza Recessed Room Walls, 8 Symmetric Stone Pillars, Benches & Potted Plants!
       {
+        const wallStoneNE = spriteAnimator.getArchImage('wall_stone_ne');
+        const wallStoneNW = spriteAnimator.getArchImage('wall_stone_nw');
+        const pillarImg = spriteAnimator.getArchImage('prop_pillar');
         const benchImg = spriteAnimator.getPropImage('plaza_bench') ?? spriteAnimator.getArchImage('prop_plaza_bench');
         const plazaPlant = spriteAnimator.getArchImage('prop_potted_plant_2') ?? spriteAnimator.getArchImage('prop_potted_plant');
+        const SEG = 3;
+        const S = SEG * (TILE_W / 2);
+
+        const pushEnclosedNE = (gxA: number, gxB: number, gy: number, alpha: number, depthBias: number) => {
+          if (!wallStoneNE || gxB <= gxA + 0.05) return;
+          for (let gxStart = gxA; gxStart < gxB - 0.01; gxStart += SEG) {
+            const span = Math.min(SEG, gxB - gxStart);
+            const pStart = gridToIso(gxStart, gy);
+            if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
+            const frac = span / SEG;
+            drawables.push({
+              depth: computePainterDepth(gxStart + span / 2, gy, depthBias),
+              draw: () => {
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                if (frac >= 0.99) {
+                  ctx.drawImage(wallStoneNE, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S + 0.8, S + 0.4);
+                } else {
+                  ctx.drawImage(wallStoneNE, 0, 0, 256 * frac, 256, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S * frac + 0.8, S + 0.4);
+                }
+                ctx.restore();
+              },
+            });
+          }
+        };
+
+        const pushEnclosedNW = (gx: number, gyA: number, gyB: number, alpha: number, depthBias: number) => {
+          if (!wallStoneNW || gyB <= gyA + 0.05) return;
+          for (let gyStart = gyA; gyStart < gyB - 0.01; gyStart += SEG) {
+            const span = Math.min(SEG, gyB - gyStart);
+            const pTop = gridToIso(gx, gyStart);
+            if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
+            const frac = span / SEG;
+            drawables.push({
+              depth: computePainterDepth(gx, gyStart + span / 2, depthBias),
+              draw: () => {
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                if (frac >= 0.99) {
+                  ctx.drawImage(wallStoneNW, pTop.x - S - 0.4, pTop.y - S / 2 - 0.2, S + 0.8, S + 0.4);
+                } else {
+                  ctx.drawImage(
+                    wallStoneNW,
+                    256 * (1 - frac),
+                    0,
+                    256 * frac,
+                    256,
+                    pTop.x - S * frac - 0.4,
+                    pTop.y - S / 2 - 0.2,
+                    S * frac + 0.8,
+                    S + 0.4
+                  );
+                }
+                ctx.restore();
+              },
+            });
+          }
+        };
+
+        const hasRoomAt = (tx: number, ty: number) =>
+          ROOMS.find((r) => tx >= r.rect.x1 && tx <= r.rect.x2 && ty >= r.rect.y1 && ty <= r.rect.y2);
+
         for (const pz of CROSSROADS_PLAZAS) {
+          const px1 = Math.ceil(pz.cx - pz.r) - 0.5;
+          const px2 = Math.floor(pz.cx + pz.r) + 0.5;
+          const py1 = Math.ceil(pz.cy - pz.r) - 0.5;
+          const py2 = Math.floor(pz.cy + pz.r) + 0.5;
+          const vx1 = pz.cx - 1;
+          const vx2 = pz.cx + 1;
+          const hy1 = pz.cy - 1.5;
+          const hy2 = pz.cy + 1.5;
+
+          // Seal every recessed room notch around the plaza so ZERO open wall gaps exist!
+          const rNW = hasRoomAt(px1 + 0.5, py1 + 0.5);
+          if (rNW) {
+            const active = s.unlockedWings.includes(rNW.wingId) && Boolean(s.rooms[rNW.id]?.unlocked);
+            pushEnclosedNE(px1, vx1, py1, active ? 0.88 : 0.6, 2);
+            pushEnclosedNW(px1, py1, hy1, active ? 0.88 : 0.6, 2);
+          }
+          const rNE = hasRoomAt(px2 - 0.5, py1 + 0.5);
+          if (rNE) {
+            const active = s.unlockedWings.includes(rNE.wingId) && Boolean(s.rooms[rNE.id]?.unlocked);
+            pushEnclosedNE(vx2, px2, py1, active ? 0.88 : 0.6, 2);
+            pushEnclosedNW(px2, py1, hy1, active ? 1.0 : 0.7, -14);
+          }
+          const rSW = hasRoomAt(px1 + 0.5, py2 - 0.5);
+          if (rSW) {
+            const active = s.unlockedWings.includes(rSW.wingId) && Boolean(s.rooms[rSW.id]?.unlocked);
+            pushEnclosedNE(px1, vx1, py2, active ? 1.0 : 0.7, -14);
+            pushEnclosedNW(px1, hy2, py2, active ? 0.88 : 0.6, 2);
+          }
+          const rSE = hasRoomAt(px2 - 0.5, py2 - 0.5);
+          if (rSE) {
+            const active = s.unlockedWings.includes(rSE.wingId) && Boolean(s.rooms[rSE.id]?.unlocked);
+            pushEnclosedNE(vx2, px2, py2, active ? 1.0 : 0.7, -14);
+            pushEnclosedNW(px2, hy2, py2, active ? 1.0 : 0.7, -14);
+          }
+
+          // 8 Symmetric Corner Stone Pillars framing all 8 inner/outer turning vertices of the Crossroads Plaza!
+          if (pillarImg) {
+            const eightPillars: Array<[number, number]> = [
+              [vx1, py1],
+              [vx2, py1],
+              [vx1, py2],
+              [vx2, py2],
+              [px1, hy1],
+              [px1, hy2],
+              [px2, hy1],
+              [px2, hy2],
+            ];
+            for (const [pgx, pgy] of eightPillars) {
+              const pt = gridToIso(pgx, pgy);
+              if (!isIsoVisible(pt.x, pt.y, 100)) continue;
+              drawables.push({
+                depth: computePainterDepth(pgx, pgy, -6),
+                draw: () => {
+                  const pw = 34;
+                  const ph = 68;
+                  ctx.drawImage(pillarImg, pt.x - pw / 2, pt.y - ph * (244 / 256), pw, ph);
+                },
+              });
+            }
+          }
+
           const ringPts: Array<{ gx: number; gy: number; kind: 'bench' | 'plant' }> = [
             { gx: pz.cx - 1.9, gy: pz.cy - 1.9, kind: 'plant' },
             { gx: pz.cx + 1.9, gy: pz.cy - 1.9, kind: 'bench' },
@@ -1746,15 +2029,17 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const facId = getAssignedFacultyForRoom(s, room.id);
         if (!facId) continue;
         const facDef = FACULTY_MAP[facId];
-        const standGx = room.lectern.gx - 0.25;
-        const standGy = room.lectern.gy - 0.35;
+        // v2.8 NE behind-right lectern stance (aligned with 180° rotated lectern so lectern naturally occludes lower body!)
+        const standGx = room.lectern.gx + 0.12;
+        const standGy = room.lectern.gy - 0.42;
         const pos = gridToIso(standGx, standGy);
         if (!isIsoVisible(pos.x, pos.y, 80)) continue;
+        const hasDais = Boolean(spriteAnimator.getArchImage('prop_podium_dais') ?? spriteAnimator.getPropImage('podium_dais'));
         drawables.push({
-          depth: computePainterDepth(standGx, standGy, -6),
+          depth: computePainterDepth(standGx, standGy, -14),
           draw: () => {
             ctx.save();
-            ctx.translate(pos.x, pos.y);
+            ctx.translate(pos.x, pos.y - (hasDais ? 6 : 0));
             spriteAnimator.drawFaculty(
               ctx,
               facId,
@@ -1860,13 +2145,15 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               ctx.fillText('🎓', 0, -44);
             }
 
-            // High-Contrast Circular Progress Ring (always legible for ALL 6 cat variants including Carbon!)
+            // High-Contrast Circular Progress Ring (always legible for ALL 6 cat variants + Dining Hall ordering!)
             if (
               st.stage === 'training' ||
               st.stage === 'examining' ||
               st.stage === 'resting' ||
               st.stage === 'deploying'
             ) {
+              const isOrdering = st.stage === 'resting' && st.roomId === 'lounge' && st.diningPhase === 'ordering';
+              const ringProgress = Math.max(0.04, Math.min(1, isOrdering ? (st.orderProgress || 0) : st.progress));
               ctx.save();
               ctx.translate(0, -49);
               // Dark high-contrast backing disc + outer crisp white/gold rim
@@ -1877,17 +2164,18 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
               ctx.lineWidth = 1.2;
               ctx.stroke();
-              // Bright luminous progress arc (NEVER dark variant color!)
-              ctx.strokeStyle =
-                st.stage === 'examining'
+              // Bright luminous progress arc (warm amber during Dining stall ordering!)
+              ctx.strokeStyle = isOrdering
+                ? '#F59E0B'
+                : st.stage === 'examining'
                   ? '#4ADE80'
                   : st.stage === 'deploying' || st.stage === 'resting'
                     ? '#38BDF8'
                     : '#FFE066';
-              ctx.lineWidth = 3.0;
+              ctx.lineWidth = 3.2;
               ctx.lineCap = 'round';
               ctx.beginPath();
-              ctx.arc(0, 0, 6.2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, st.progress));
+              ctx.arc(0, 0, 6.2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ringProgress);
               ctx.stroke();
               ctx.restore();
             }
@@ -1928,6 +2216,28 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           ctx.lineWidth = 2.5;
           ctx.stroke();
         }
+        ctx.restore();
+      }
+
+      // 3b. Dimmed shadow overlay for locked independent Front Courtyard rooms (Benchmark Exam Hall & Production Portal)
+      for (const indRoom of ROOMS) {
+        if (!s.unlockedWings.includes(indRoom.wingId) || s.rooms[indRoom.id]?.unlocked) continue;
+        const p0 = gridToIso(indRoom.rect.x1 - 0.5, indRoom.rect.y1 - 0.5);
+        const p1 = gridToIso(indRoom.rect.x2 + 0.5, indRoom.rect.y1 - 0.5);
+        const p2 = gridToIso(indRoom.rect.x2 + 0.5, indRoom.rect.y2 + 0.5);
+        const p3 = gridToIso(indRoom.rect.x1 - 0.5, indRoom.rect.y2 + 0.5);
+        ctx.save();
+        ctx.fillStyle = 'rgba(6, 8, 18, 0.68)';
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
         ctx.restore();
       }
 
@@ -2095,6 +2405,111 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
 
       ctx.restore();
 
+      // 5. v2.8 SCREEN-SPACE DAY/NIGHT POST-PROCESSING COLOR GRADING & VIGNETTE (<0.2ms, 60 FPS!)
+      const dlNow = daylightRef.current;
+      if (dlNow !== 'day') {
+        ctx.save();
+        if (dlNow === 'dawn') {
+          ctx.fillStyle = 'rgba(255, 168, 128, 0.14)';
+          ctx.fillRect(0, 0, width, height);
+          const vig = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.45,
+            Math.min(width, height) * 0.32,
+            width * 0.5,
+            height * 0.5,
+            Math.max(width, height) * 0.78
+          );
+          vig.addColorStop(0, 'rgba(255, 210, 180, 0)');
+          vig.addColorStop(1, 'rgba(98, 42, 86, 0.24)');
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, width, height);
+        } else if (dlNow === 'dusk') {
+          // Warm Golden Hour amber-orange sunset wash + violet-gold vignette
+          ctx.fillStyle = 'rgba(255, 128, 58, 0.24)';
+          ctx.fillRect(0, 0, width, height);
+          const vig = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.48,
+            Math.min(width, height) * 0.26,
+            width * 0.5,
+            height * 0.5,
+            Math.max(width, height) * 0.76
+          );
+          vig.addColorStop(0, 'rgba(255, 150, 72, 0)');
+          vig.addColorStop(1, 'rgba(58, 18, 66, 0.46)');
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, width, height);
+        } else if (dlNow === 'night') {
+          // Deep cool indigo-blue starry night ambient darkness + tranquil night vignette
+          ctx.fillStyle = 'rgba(12, 20, 62, 0.46)';
+          ctx.fillRect(0, 0, width, height);
+          const vig = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.48,
+            Math.min(width, height) * 0.22,
+            width * 0.5,
+            height * 0.5,
+            Math.max(width, height) * 0.74
+          );
+          vig.addColorStop(0, 'rgba(10, 16, 48, 0)');
+          vig.addColorStop(1, 'rgba(5, 8, 28, 0.56)');
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, width, height);
+        }
+        ctx.restore();
+      }
+
+      // 5b. v2.8 WORLD-SPACE ADDITIVE DYNAMIC POINT LIGHTS ON TOP OF DUSK/NIGHT GRADING (<0.2ms, Hogwarts Starlit Glow!)
+      if ((dlNow === 'dusk' || dlNow === 'night') && WARM_GLOW_SPRITE && STAR_GLOW_SPRITE) {
+        const lightBoost = dlNow === 'night' ? 0.68 : 0.36;
+        const flicker = 0.94 + Math.sin(nowSec * 3.2) * 0.06;
+        ctx.save();
+        ctx.translate(width / 2, height / 2);
+        ctx.scale(cam.zoom, cam.zoom);
+        ctx.translate(-cam.worldX, -cam.worldY);
+        ctx.globalCompositeOperation = 'lighter';
+
+        const drawGlow = (gx: number, gy: number, radius: number, kind: 'warm' | 'star', alphaMul = 1) => {
+          const gp = gridToIso(gx, gy);
+          if (!isIsoVisible(gp.x, gp.y, radius + 40)) return;
+          const spr = kind === 'warm' ? WARM_GLOW_SPRITE : STAR_GLOW_SPRITE;
+          ctx.globalAlpha = Math.min(1, lightBoost * alphaMul * flicker);
+          ctx.drawImage(spr, gp.x - radius, gp.y - radius * 0.85, radius * 2, radius * 1.7);
+        };
+
+        // Outdoor Forest Lamps
+        for (const dec of OUTDOOR_FOREST) {
+          if (dec.kind === 'lamp') drawGlow(dec.gx, dec.gy - 0.5, 58, 'warm', 0.9);
+        }
+        // Grand Entrance Foyer Arch & Pillars
+        drawGlow(14, 26, 95, 'warm', 0.95);
+        drawGlow(18, 22.5, 68, 'warm', 0.75);
+        drawGlow(18, 29.5, 68, 'warm', 0.75);
+        // Crossroads Plazas & Purchased Relics
+        for (const pz of CROSSROADS_PLAZAS) {
+          drawGlow(pz.cx, pz.cy, 118, 'star', 0.8);
+          drawGlow(pz.cx - 2.5, pz.cy - 2.5, 52, 'warm', 0.65);
+          drawGlow(pz.cx + 2.5, pz.cy + 2.5, 52, 'warm', 0.65);
+        }
+        // Dining Hall Stalls (warm hearth firelight) & Active Classrooms / Portals
+        for (const room of ROOMS) {
+          if (!s.unlockedWings.includes(room.wingId) || !s.rooms[room.id]?.unlocked) continue;
+          const rcx = (room.rect.x1 + room.rect.x2) / 2;
+          const rcy = (room.rect.y1 + room.rect.y2) / 2;
+          if (room.id === 'lounge') {
+            drawGlow(26.2, 28.5, 78, 'warm', 0.55);
+            drawGlow(40.5, 28.5, 78, 'warm', 0.55);
+            drawGlow(33.5, 31.5, 84, 'warm', 0.52);
+          } else if (room.kind === 'production') {
+            drawGlow(rcx, rcy, 130, 'star', 1.05);
+          } else {
+            drawGlow(rcx, rcy, 112, 'warm', 0.68);
+          }
+        }
+        ctx.restore();
+      }
+
       // 6. SCREEN-SPACE FIXED-SIZE ROYAL CHARTER UNLOCK PLAQUE (NEVER scales huge at 3.2x zoom or tiny at 0.22x!)
       if (nextLockedWing) {
         const mid = gridToIso(
@@ -2181,6 +2596,56 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           );
           ctx.restore();
         }
+      }
+
+      // 6b. INDEPENDENT FRONT COURTYARD UNLOCK PLAQUES (Benchmark Exam Hall & Production Portal — unlockable anytime!)
+      for (const indRoom of ROOMS) {
+        if (!s.unlockedWings.includes(indRoom.wingId) || s.rooms[indRoom.id]?.unlocked) continue;
+        const mid = gridToIso(
+          (indRoom.rect.x1 + indRoom.rect.x2) / 2,
+          (indRoom.rect.y1 + indRoom.rect.y2) / 2
+        );
+        const sx = (mid.x - cam.worldX) * cam.zoom + width / 2;
+        const sy = (mid.y - cam.worldY) * cam.zoom + height / 2;
+        if (sx < -150 || sx > width + 150 || sy < -80 || sy > height + 80) continue;
+
+        const canAfford = s.gold >= indRoom.unlockCostGold;
+        const pw = 228;
+        const ph = 86;
+        const px = sx - pw / 2;
+        const py = sy - ph / 2;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(24, 16, 56, 0.94)';
+        ctx.beginPath();
+        ctx.roundRect(px, py, pw, ph, 14);
+        ctx.fill();
+        ctx.strokeStyle = canAfford ? '#FDE047' : 'rgba(245, 197, 81, 0.72)';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+
+        ctx.font = '900 12.5px "Noto Sans TC", "Fredoka", sans-serif';
+        ctx.fillStyle = '#FEF08A';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${indRoom.icon} ${pickText(indRoom.name, localeRef.current)}`, sx, py + 25);
+
+        const btnW = 172;
+        const btnH = 26;
+        const bx = sx - btnW / 2;
+        const by = py + 46;
+        ctx.fillStyle = canAfford ? '#F59E0B' : '#1E293B';
+        ctx.beginPath();
+        ctx.roundRect(bx, by, btnW, btnH, 8);
+        ctx.fill();
+        ctx.strokeStyle = canAfford ? '#FEF08A' : 'rgba(148,163,184,0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.font = '900 11px "Noto Sans TC", "Fredoka", sans-serif';
+        ctx.fillStyle = canAfford ? '#1E1B4B' : '#FDE047';
+        ctx.fillText(`🔓 ${formatNumber(indRoom.unlockCostGold)} G`, sx, by + btnH / 2);
+        ctx.restore();
       }
 
       rafId = requestAnimationFrame(tick);
@@ -2325,6 +2790,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           impatiencePct,
           progress: st.progress,
           petBoosted: st.petBoostSec > 0,
+          isSleeping: Boolean(st.isSleeping),
+          diningPhase: st.diningPhase,
+          hasWizardHat: Boolean(st.hasWizardHat),
+          isAngryWalkout: Boolean(st.isAngryWalkout),
         });
         return;
       }

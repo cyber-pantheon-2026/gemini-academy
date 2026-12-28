@@ -558,14 +558,15 @@ export function getEconomyRates(save: AcademySave, nowMs = Date.now()): EconomyR
   const effectiveTrainRate = Math.min(arrivalRate * 1.4, trainingRate);
   const avgTrainGold = trainingRate > 0 ? weightedTrainingGold / trainingRate : 0;
 
-  const northUnlocked = save.unlockedWings.includes('north_sanctum');
+  const examUnlocked = Boolean(save.rooms.exam?.unlocked);
+  const prodUnlocked = Boolean(save.rooms.production?.unlocked);
   const agiUnlocked = save.unlockedWings.includes('agi_spire') && save.rooms.ultra_gate?.unlocked;
   const avgExamPassRate = getExamPassRate(save, undefined, nowMs);
   const examStats = getRoomStats(save, 'exam', nowMs);
   const prodStats = getRoomStats(save, 'production', nowMs);
   const ultraStats = getRoomStats(save, 'ultra_gate', nowMs);
 
-  const graduatesPerSec = northUnlocked
+  const graduatesPerSec = examUnlocked
     ? Math.max(
         0.025,
         Math.min(effectiveTrainRate, examStats.seats / examStats.durationSec) *
@@ -575,10 +576,8 @@ export function getEconomyRates(save: AcademySave, nowMs = Date.now()): EconomyR
     : Math.max(0.025, effectiveTrainRate * 0.4);
 
   const prodBonus = agiUnlocked
-    ? ultraStats.outputGold + prodStats.outputGold
-    : northUnlocked
-      ? prodStats.outputGold + examStats.outputGold
-      : 16;
+    ? ultraStats.outputGold + (prodUnlocked ? prodStats.outputGold : 0)
+    : (prodUnlocked ? prodStats.outputGold : 0) + (examUnlocked ? examStats.outputGold : 16);
 
   const tuitionGoldPerSec = effectiveTrainRate * avgTrainGold + graduatesPerSec * prodBonus;
 
