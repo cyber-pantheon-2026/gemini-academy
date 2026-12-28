@@ -58,6 +58,25 @@ export interface UiCopy {
   analyticsPerStudent: string;
   analyticsPerMinUnit: string;
   analyticsPersonsUnit: string;
+  reviewsTitle: string;
+  reviewsSatisfactionLabel: string;
+  reviewsBoostActive: string;
+  reviewsLowWarning: string;
+  reviewsNormalStatus: string;
+  reviewsWalkoutsLabel: string;
+  reviewsPopCapLabel: string;
+  reviewsNextRankCap: string;
+  reviewsRevenuePerMin: string;
+  reviewsBottleneckLabel: string;
+  reviewsBottleneckNone: string;
+  reviewsFeedTitle: string;
+  reviewsEmptyFeed: string;
+  reviewPool: {
+    negative_queue: string[];
+    positive_grad: string[];
+    positive_dining: string[];
+    positive_pet: string[];
+  };
   facultyIdleBadge: string;
   overclockActive: string;
   examCharmActive: string;
@@ -210,6 +229,44 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     analyticsPerStudent: '秒 / 名',
     analyticsPerMinUnit: '名 / 分',
     analyticsPersonsUnit: '名',
+    reviewsTitle: '學院評價與營運分析',
+    reviewsSatisfactionLabel: '學院平均滿意度',
+    reviewsBoostActive: '✨ 口碑極佳！全校學費收益 +15%',
+    reviewsLowWarning: '⚠️ 滿意度偏低！請儘速增設櫃檯／餐桌疏通排隊',
+    reviewsNormalStatus: '滿意度 ≥ 85% 即開啟全校 +15% 口碑學費加成',
+    reviewsWalkoutsLabel: '氣走流失人數',
+    reviewsPopCapLabel: '在校人數 / 有效上限',
+    reviewsNextRankCap: '下階校長基礎上限',
+    reviewsRevenuePerMin: '每分鐘預估營收',
+    reviewsBottleneckLabel: '目前塞車瓶頸',
+    reviewsBottleneckNone: '全校暢通無阻 ✨',
+    reviewsFeedTitle: '即時學生評價牆（最近 20 則）',
+    reviewsEmptyFeed: '目前尚無學生留言，等待首批哈基米完成體驗或報到！',
+    reviewPool: {
+      negative_queue: [
+        '招生櫃檯排隊排到 Context Window 溢位了，氣走！',
+        '比搶 H200 GPU 還難排，受不了直接轉學啦！',
+        '站到腳痠還沒輪到我，1 顆星不能再多了喵！',
+        '校長快增設櫃檯啊！我等這隊等到模型都過期了！',
+        '排隊條飆到 100% 還在塞車，決定跳槽隔壁萬神殿！',
+      ],
+      positive_grad: [
+        '課程超紮實，直接滿分上線 Production！大推五星！',
+        '老師教得超用心，出來直接 SOTA 榜首喵！',
+        '星光法陣超華麗，畢業證書含金量滿點！',
+        '從零權重一路飛升上線，這座魔法學院太神啦！',
+      ],
+      positive_dining: [
+        '星光拉麵湯頭超香，小魚乾脆到爆，吃完滿血復活！',
+        '魔法食堂出餐超快，跟同學坐長凳吃拉麵超療癒！',
+        'Doubao 和 MiniMax 大廚手藝一流，為了拉麵也要留級喵！',
+      ],
+      positive_pet: [
+        '校長摸摸頭超療癒！瞬間 2 倍速動力滿滿喵～',
+        '被摸頭誇獎好幸福，呼嚕呼嚕直接功力大增！',
+        '全宇宙最溫柔的校長，零負評五星推薦！',
+      ],
+    },
     facultyIdleBadge: '閒置待命',
     overclockActive: '⚡ GPU 2× 超頻中',
     examCharmActive: '🛡️ 評測 100% 必過',
@@ -397,6 +454,44 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     analyticsPerStudent: 's / cat',
     analyticsPerMinUnit: '/ min',
     analyticsPersonsUnit: 'cats',
+    reviewsTitle: 'Academy Reviews & Analytics',
+    reviewsSatisfactionLabel: 'Average Satisfaction',
+    reviewsBoostActive: '✨ Stellar Reputation! +15% Campus Tuition Bonus',
+    reviewsLowWarning: '⚠️ Low Satisfaction! Add counters/tables to clear queues!',
+    reviewsNormalStatus: 'Reach ≥ 85% satisfaction for a +15% tuition reputation bonus',
+    reviewsWalkoutsLabel: 'Angry Walkouts',
+    reviewsPopCapLabel: 'Campus Pop / Cap',
+    reviewsNextRankCap: 'Next Rank Base Cap',
+    reviewsRevenuePerMin: 'Est. Gold / Min',
+    reviewsBottleneckLabel: 'Top Bottleneck',
+    reviewsBottleneckNone: 'Smooth Flow ✨',
+    reviewsFeedTitle: 'Live Student Review Feed (Latest 20)',
+    reviewsEmptyFeed: 'No reviews posted yet — watch your cats dine, study, or queue!',
+    reviewPool: {
+      negative_queue: [
+        'Context Window overflowed waiting in this queue! Walking out!',
+        'Harder to get through than reserving an H200 GPU. Transferring!',
+        'Waited till my paws went numb. 1 star, zero stars if I could!',
+        'Headmaster please add more counters! My weights went stale waiting!',
+        'Impatience hit 100% in line. Leaving for another academy!',
+      ],
+      positive_grad: [
+        'Top-tier classes! Deployed straight to Production with 5 stars!',
+        'Best archmage professors ever—topped the SOTA benchmarks!',
+        'Dazzling arcane lectures and smooth graduation ceremony!',
+        'Went from random weights to flagship model—worth every gold coin!',
+      ],
+      positive_dining: [
+        'Starlight Ramen broth is heavenly! Instant 100% stamina refill!',
+        'Cozy oak dining benches and lightning-fast kitchen service!',
+        'Chefs MiniMax & Doubao cook like legends—5 stars for the soup!',
+      ],
+      positive_pet: [
+        'Best head-pats in the universe! Instant 2× study motivation!',
+        'Purred so hard my arcane IQ jumped—5 stars for the Headmaster!',
+        'Zero stress, maximum cozy vibes. Highly recommend!',
+      ],
+    },
     facultyIdleBadge: 'Idle',
     overclockActive: '⚡ GPU 2× Overclock',
     examCharmActive: '🛡️ 100% Exam Charm',
@@ -584,6 +679,44 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     analyticsPerStudent: '秒 / 名',
     analyticsPerMinUnit: '名 / 分',
     analyticsPersonsUnit: '名',
+    reviewsTitle: '学院評価＆運営分析',
+    reviewsSatisfactionLabel: '学院平均満足度',
+    reviewsBoostActive: '✨ 評判最高！全校授業料 +15% ボーナス中',
+    reviewsLowWarning: '⚠️ 満足度低下中！カウンターや席を増設して混雑解消を！',
+    reviewsNormalStatus: '満足度 85% 以上で全校授業料 +15% ボーナス発動',
+    reviewsWalkoutsLabel: '怒って帰宅した数',
+    reviewsPopCapLabel: '在校人数 / 有効上限',
+    reviewsNextRankCap: '次ランク基本上限',
+    reviewsRevenuePerMin: '推定分速ゴールド',
+    reviewsBottleneckLabel: '現在のボトルネック',
+    reviewsBottleneckNone: '全施設スムーズ ✨',
+    reviewsFeedTitle: 'リアルタイム生徒レビュー（最新20件）',
+    reviewsEmptyFeed: 'まだレビューはありません。生徒の体験をお待ちください！',
+    reviewPool: {
+      negative_queue: [
+        '行列が長すぎてコンテキスト長が溢れたにゃ！もう帰る！',
+        'GPU争奪戦より並ばせるなんて…転校するにゃ！',
+        '足が棒になるまで待たされた、星1つにゃ！',
+        '校長先生、早くカウンターを増設してにゃ！待ちくたびれた！',
+        'イライラ100%突破！二度と並ばないにゃ！',
+      ],
+      positive_grad: [
+        '最高の授業で一発本番デプロイ達成！星5つ大推薦！',
+        '先生たちが超親切でSOTAトップ成績を取れたにゃ！',
+        '星光法陣が美しすぎる！卒業できて幸せにゃ！',
+        '初期重みから最強モデルへ大成長、神学院にゃ！',
+      ],
+      positive_dining: [
+        '星光ラーメンのスープが絶品！スタミナ全回復にゃ！',
+        '長ベンチでみんなと食べるラーメン最高すぎるにゃ！',
+        'MiniMax＆Doubaoシェフの料理が神レベル、星5つ！',
+      ],
+      positive_pet: [
+        '校長先生のなでなで最高！一気に2倍速で頑張れるにゃ！',
+        '褒められてゴロゴロ止まらないにゃ～星5つ！',
+        '宇宙一やさしい校長先生にゃ！',
+      ],
+    },
     facultyIdleBadge: '待機中 (Idle)',
     overclockActive: '⚡ GPU 2倍発動中',
     examCharmActive: '🛡️ 試験100%合格中',

@@ -93,6 +93,12 @@ export function normalizeAcademySave(rawObj: unknown): AcademySave | null {
       parsed.endlessAchievementTiers && typeof parsed.endlessAchievementTiers === 'object'
         ? { ...parsed.endlessAchievementTiers }
         : {},
+    satisfactionScore:
+      typeof parsed.satisfactionScore === 'number' ? parsed.satisfactionScore : 82,
+    totalWalkouts: typeof parsed.totalWalkouts === 'number' ? parsed.totalWalkouts : 0,
+    totalReviewsCount:
+      typeof parsed.totalReviewsCount === 'number' ? parsed.totalReviewsCount : 0,
+    recentReviews: Array.isArray(parsed.recentReviews) ? parsed.recentReviews.slice(0, 20) : [],
     introStorySeen: typeof parsed.introStorySeen === 'boolean' ? parsed.introStorySeen : true,
     audio: {
       ...base.audio,

@@ -13,6 +13,7 @@ import {
   computeOfflineEarnings,
   createInitialSave,
   formatNumber,
+  getCampusPopulationCap,
   getDailyQuestsForDate,
   getEconomyRates,
   getEndlessTierGems,
@@ -23,8 +24,11 @@ import {
   getMilestoneMultiplier,
   getRelicUpgradeCostGems,
   getRoomStats,
+  getSatisfactionStarRating,
+  getSatisfactionTuitionMultiplier,
   getSwiftShoesCost,
   getSwiftShoesSpeedMult,
+  recordStudentReview,
   resolveDaylightPhase,
 } from '../simulation';
 import { doesPathCrossAnyWall, findGridPath, vectorToDir8 } from '../gridPathfinding';
@@ -127,6 +131,44 @@ describe('Gemini Magic Academy v2.2 — Balanced Economy, 72x54 City, Daily & En
     expect(c1).toBe(5);
     expect(c2).toBeGreaterThan(c1);
     expect(c3).toBeGreaterThan(c2);
+  });
+
+  it('enforces v2.8 angry walkout 1-star reviews, 5-star reputation tuition boost & rank+satisfaction population cap', () => {
+    const t0 = 1_700_000_000_000;
+    let save = createInitialSave(t0);
+    expect(save.satisfactionScore).toBe(82);
+    expect(getCampusPopulationCap(save).baseCap).toBe(8);
+
+    // 1-star angry walkout drops satisfaction & increments walkout count
+    save = recordStudentReview(
+      save,
+      { variantId: 'starlight', codeName: 'starlight-scout-01', stars: 1, sentiment: 'negative_queue', textIndex: 0 },
+      t0 + 1000
+    );
+    expect(save.totalWalkouts).toBe(1);
+    expect(save.satisfactionScore).toBe(75);
+    expect(save.recentReviews[0].stars).toBe(1);
+
+    // Tanking satisfaction to 40% severely shrinks effective population cap!
+    const lowCap = getCampusPopulationCap({ ...save, satisfactionScore: 40 });
+    expect(lowCap.effectiveCap).toBeLessThan(lowCap.baseCap);
+
+    // Positive 5-star reviews raise satisfaction >= 85% -> unlocks +15% tuition boost & full+bonus population cap!
+    for (let i = 0; i < 4; i++) {
+      save = recordStudentReview(
+        save,
+        { variantId: 'carbon', codeName: `carbon-sage-0${i}`, stars: 5, sentiment: 'positive_grad', textIndex: i },
+        t0 + 2000 + i
+      );
+    }
+    expect(save.satisfactionScore).toBeGreaterThanOrEqual(85);
+    expect(getSatisfactionStarRating(save.satisfactionScore)).toBeGreaterThanOrEqual(4.4);
+    expect(getSatisfactionTuitionMultiplier(save.satisfactionScore)).toBe(1.15);
+    expect(getCampusPopulationCap(save).effectiveCap).toBeGreaterThan(8);
+
+    // Higher Headmaster Rank increases base population cap cleanly (Lv.1=8 -> Lv.2=14 -> Lv.3=22)
+    expect(getCampusPopulationCap({ ...save, headmasterRank: 2 }).baseCap).toBe(14);
+    expect(getCampusPopulationCap({ ...save, headmasterRank: 3 }).baseCap).toBe(22);
   });
 
   it('orders Painter Depth Sort strictly back-to-front so students never clip behind desks', () => {

@@ -54,6 +54,7 @@ import {
   ensureDailyState,
   formatDuration,
   formatNumber,
+  getCampusPopulationCap,
   getDailyQuestProgress,
   getDailyQuestsForDate,
   getEconomyRates,
@@ -68,11 +69,14 @@ import {
   getRecipeUpgradeCost,
   getRelicUpgradeCostGems,
   getRoomStats,
+  getSatisfactionStarRating,
+  getSatisfactionTuitionMultiplier,
   getSecondsUntilMidnight,
   getSwiftShoesCost,
   getSwiftShoesSpeedMult,
   isExamCharmActive,
   isOverclockActive,
+  recordStudentReview,
   resolveDaylightPhase,
 } from './engine/simulation';
 import {
@@ -90,6 +94,7 @@ import { spriteAnimator } from './engine/spriteAnimator';
 import { UI_COPY, pickText } from './i18n';
 import { CampusCanvas, type CameraZoomCommand } from './components/CampusCanvas';
 import type {
+  AcademyReview,
   AcademySave,
   BgmPlayMode,
   BoostId,
@@ -137,6 +142,8 @@ export default function App() {
   const [resetSeq, setResetSeq] = useState(0);
   const [congestedIds, setCongestedIds] = useState<RoomId[]>([]);
   const [roomQueues, setRoomQueues] = useState<Partial<Record<RoomId, number>>>({});
+  const [campusPop, setCampusPop] = useState(0);
+  const [reviewsOpen, setReviewsOpen] = useState(false);
   const [zoomCmd, setZoomCmd] = useState<CameraZoomCommand | null>(null);
   const [storyIdx, setStoryIdx] = useState(0);
   const [storyChars, setStoryChars] = useState(0);
@@ -337,6 +344,19 @@ export default function App() {
       };
     });
   }, []);
+
+  const handleStudentReview = useCallback((rev: Omit<AcademyReview, 'id' | 'createdAt'>) => {
+    if (rev.stars <= 2) academyAudio.playExamFail();
+    setSave((prev) => recordStudentReview(prev, rev, Date.now()));
+  }, []);
+
+  const handleQueueStatsChange = useCallback(
+    (counts: Partial<Record<RoomId, number>>, pop: number) => {
+      setRoomQueues(counts);
+      setCampusPop(pop);
+    },
+    []
+  );
 
   const handleCollectOrb = useCallback(
     (gold: number, gems: number, label: string) => {
@@ -899,8 +919,9 @@ export default function App() {
         onExamResult={handleExamResult}
         onProductionDeploy={handleProductionDeploy}
         onSnackServed={handleSnackServed}
+        onStudentReview={handleStudentReview}
         onCongestionChange={setCongestedIds}
-        onQueueStatsChange={setRoomQueues}
+        onQueueStatsChange={handleQueueStatsChange}
       />
 
       {/* Clean Centered Top HUD (NO top-left brand pill, absolute pixel-centered resources!) */}
@@ -927,6 +948,19 @@ export default function App() {
               {copy.examRateLabel} {Math.round(getExamPassRate(save) * 100)}%
             </span>
           </div>
+          <button
+            type="button"
+            className="res-pill reviews-pill"
+            data-testid="hud-reviews-btn"
+            onClick={() => {
+              academyAudio.playClick();
+              setReviewsOpen(true);
+            }}
+          >
+            <span>⭐</span>
+            <strong>{getSatisfactionStarRating(save.satisfactionScore ?? 82).toFixed(1)}</strong>
+            <span className="res-rate">({Math.round(save.satisfactionScore ?? 82)}%)</span>
+          </button>
         </div>
 
         <div className="hud-controls">
@@ -2508,6 +2542,130 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Academy Reviews & Operations Analytics Modal (v2.8) */}
+      {reviewsOpen && (() => {
+        const satScore = Math.round(save.satisfactionScore ?? 82);
+        const stars = getSatisfactionStarRating(satScore);
+        const satMult = getSatisfactionTuitionMultiplier(satScore);
+        const popCap = getCampusPopulationCap(save);
+        let topBottleneck: RoomId | null = null;
+        let topQ = 0;
+        for (const [rid, q] of Object.entries(roomQueues) as Array<[RoomId, number]>) {
+          if (q > topQ) {
+            topQ = q;
+            topBottleneck = rid;
+          }
+        }
+        return (
+          <div className="modal-backdrop" data-testid="reviews-modal">
+            <div className="modal-card reviews-modal-card">
+              <div className="modal-head">
+                <h2>⭐ {copy.reviewsTitle}</h2>
+                <button
+                  type="button"
+                  className="close-x-btn"
+                  onClick={() => setReviewsOpen(false)}
+                  aria-label={copy.closeBtn}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="reviews-hero-box">
+                <div>
+                  <div style={{ fontSize: 12, color: '#cbd5e1', fontWeight: 700 }}>
+                    {copy.reviewsSatisfactionLabel}
+                  </div>
+                  <div className="reviews-star-big">
+                    ★ {stars.toFixed(1)} <span style={{ fontSize: 16, color: '#fef08a' }}>({satScore}%)</span>
+                  </div>
+                  <div style={{ fontSize: 12, marginTop: 4, color: satMult > 1 ? '#86efac' : satScore < 50 ? '#fca5a5' : '#e2e8f0', fontWeight: 800 }}>
+                    {satMult > 1
+                      ? copy.reviewsBoostActive
+                      : satScore < 50
+                        ? copy.reviewsLowWarning
+                        : copy.reviewsNormalStatus}
+                  </div>
+                </div>
+                <div style={{ width: 'min(220px, 100%)' }}>
+                  <div className="quest-bar" style={{ height: 10 }}>
+                    <div style={{ width: `${satScore}%` }} />
+                  </div>
+                  <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 5, textAlign: 'right' }}>
+                    {copy.reviewsNextRankCap}: {popCap.nextRankCap} {copy.analyticsPersonsUnit}
+                  </div>
+                </div>
+              </div>
+
+              <div className="reviews-kpi-grid">
+                <div className="stat-card">
+                  <span>{copy.reviewsPopCapLabel}</span>
+                  <strong>
+                    {campusPop} / {popCap.effectiveCap}
+                  </strong>
+                </div>
+                <div className="stat-card">
+                  <span>{copy.reviewsWalkoutsLabel}</span>
+                  <strong style={{ color: (save.totalWalkouts || 0) > 0 ? '#fca5a5' : '#86efac' }}>
+                    {save.totalWalkouts || 0}
+                  </strong>
+                </div>
+                <div className="stat-card">
+                  <span>{copy.reviewsRevenuePerMin}</span>
+                  <strong>{formatNumber(rates.totalGoldPerSec * 60)} G</strong>
+                </div>
+                <div className="stat-card">
+                  <span>{copy.reviewsBottleneckLabel}</span>
+                  <strong style={{ fontSize: 12.5 }}>
+                    {topBottleneck && topQ > 0
+                      ? `${ROOM_MAP[topBottleneck].icon} ${pickText(ROOM_MAP[topBottleneck].name, locale)} (${topQ})`
+                      : copy.reviewsBottleneckNone}
+                  </strong>
+                </div>
+              </div>
+
+              <h3 className="shop-section-title" style={{ marginBottom: 8 }}>
+                💬 {copy.reviewsFeedTitle}
+              </h3>
+              <div className="reviews-feed-list">
+                {(save.recentReviews || []).length === 0 ? (
+                  <div className="quest-empty-msg">{copy.reviewsEmptyFeed}</div>
+                ) : (
+                  (save.recentReviews || []).map((rev) => {
+                    const variant = CAT_VARIANT_MAP[rev.variantId] ?? CAT_VARIANT_MAP.starlight;
+                    const pool = copy.reviewPool[rev.sentiment] || copy.reviewPool.positive_grad;
+                    const comment = pool[rev.textIndex % pool.length];
+                    return (
+                      <div key={rev.id} className={`review-item ${rev.stars <= 2 ? 'is-negative' : ''}`}>
+                        <div
+                          className="review-avatar"
+                          style={{
+                            background: `linear-gradient(135deg, ${variant.palette[0]}, ${variant.palette[2]})`,
+                          }}
+                        >
+                          {variant.spriteUrl && <img src={variant.spriteUrl} alt={rev.codeName} />}
+                        </div>
+                        <div className="review-body">
+                          <div className="review-meta">
+                            <strong style={{ color: '#fde047' }}>
+                              {rev.codeName} · {pickText(variant.name, locale)}
+                            </strong>
+                            <span style={{ color: rev.stars <= 2 ? '#f87171' : '#facc15', fontWeight: 900 }}>
+                              {'★'.repeat(rev.stars)}{'☆'.repeat(Math.max(0, 5 - rev.stars))}
+                            </span>
+                          </div>
+                          <p>{comment}</p>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Opening Story Visual Novel Dialogue Modal (First Launch / New Game) */}
       {!save.introStorySeen && (

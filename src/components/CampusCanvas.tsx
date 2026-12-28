@@ -18,6 +18,7 @@ import {
 import {
   formatNumber,
   getAssignedFacultyForRoom,
+  getCampusPopulationCap,
   getExamPassRate,
   getRelicBonuses,
   getRoomStats,
@@ -27,6 +28,7 @@ import {
 import { spriteAnimator } from '../engine/spriteAnimator';
 import { pickText } from '../i18n';
 import type {
+  AcademyReview,
   AcademySave,
   CatVariantId,
   CollectibleOrb,
@@ -67,8 +69,9 @@ interface CampusCanvasProps {
   onExamResult: (passed: boolean, gold: number) => void;
   onProductionDeploy: (variantId: CatVariantId, gold: number, earnedGem: boolean) => void;
   onSnackServed: (gold: number) => void;
+  onStudentReview?: (review: Omit<AcademyReview, 'id' | 'createdAt'>) => void;
   onCongestionChange?: (congestedIds: RoomId[]) => void;
-  onQueueStatsChange?: (counts: Partial<Record<RoomId, number>>) => void;
+  onQueueStatsChange?: (counts: Partial<Record<RoomId, number>>, campusPop: number) => void;
 }
 
 const TILE_W = 56;
@@ -215,6 +218,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   onExamResult,
   onProductionDeploy,
   onSnackServed,
+  onStudentReview,
   onCongestionChange,
   onQueueStatsChange,
 }) => {
@@ -229,6 +233,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   const prodCbRef = useRef(onProductionDeploy);
   const snackCbRef = useRef(onSnackServed);
   const orbCbRef = useRef(onCollectOrb);
+  const reviewCbRef = useRef(onStudentReview);
   const congestionCbRef = useRef(onCongestionChange);
   const queueStatsCbRef = useRef(onQueueStatsChange);
 
@@ -241,6 +246,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   prodCbRef.current = onProductionDeploy;
   snackCbRef.current = onSnackServed;
   orbCbRef.current = onCollectOrb;
+  reviewCbRef.current = onStudentReview;
   congestionCbRef.current = onCongestionChange;
   queueStatsCbRef.current = onQueueStatsChange;
 
@@ -358,18 +364,29 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   useEffect(() => {
     if (!petPulse) return;
     const st = studentsRef.current.find((s) => s.id === petPulse.studentId);
-    if (!st) return;
-    st.petBoostSec = 15;
-    st.stamina = Math.min(100, st.stamina + 25);
-    spawnBurst(st.gx, st.gy, 'heart', '#FB7299', 12);
-    popupsRef.current.push({
-      id: nextIdRef.current++,
-      gx: st.gx,
-      gy: st.gy - 0.6,
-      text: '💖 2× BOOST!',
-      color: '#F472B6',
-      age: 0,
-    });
+    if (st) {
+      st.petBoostSec = 15;
+      st.stamina = Math.min(100, st.stamina + 25);
+      spawnBurst(st.gx, st.gy, 'heart', '#FB7299', 12);
+      popupsRef.current.push({
+        id: nextIdRef.current++,
+        gx: st.gx,
+        gy: st.gy - 0.6,
+        text: '💖 2× BOOST!',
+        color: '#F472B6',
+        age: 0,
+      });
+      if (reviewCbRef.current && Math.random() < 0.45) {
+        reviewCbRef.current({
+          variantId: st.variantId,
+          codeName: st.codeName,
+          stars: 5,
+          sentiment: 'positive_pet',
+          textIndex: Math.floor(Math.random() * 3),
+          roomId: st.roomId,
+        });
+      }
+    }
   }, [petPulse]);
 
   useEffect(() => {
@@ -699,12 +716,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       const relics = getRelicBonuses(s);
       const overclock = isOverclockActive(s) ? 1.5 : 1;
 
-      // 1. Spawn new students walking in leisurely from the Forest Stone Boulevard -> Grand Entrance Foyer -> Admissions Hall!
+      // 1. Spawn new students governed by Headmaster Rank Base Cap × Satisfaction Reputation Factor!
       const admStats = getRoomStats(s, 'admissions');
-      const spawnInterval = Math.max(2.6, admStats.durationSec * 0.65);
+      const popCap = getCampusPopulationCap(s);
+      const spawnInterval = Math.max(2.2, (admStats.durationSec * 0.65) / popCap.spawnRateMult);
       spawnTimerRef.current += dt;
-      const unlockedRoomsCount = Object.values(s.rooms).filter((r) => r.unlocked).length;
-      const maxAgents = Math.min(36, 8 + unlockedRoomsCount * 2);
+      const maxAgents = popCap.effectiveCap;
 
       if (spawnTimerRef.current >= spawnInterval && studentsRef.current.length < maxAgents) {
         spawnTimerRef.current = 0;
@@ -878,6 +895,25 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               st.gy = slot.gy;
               st.dir = slot.faceDir;
               st.waitSec = (st.waitSec || 0) + dt;
+              // v2.8 Impatience 100% (>= 18s waiting) -> Angry Walkout + 1-Star Negative Review!
+              if (st.waitSec >= 18) {
+                spawnBurst(st.gx, st.gy, 'bolt', '#EF4444', 6);
+                addPopup(st.gx, st.gy - 0.8, '💢 1★', '#FB7185');
+                if (reviewCbRef.current) {
+                  reviewCbRef.current({
+                    variantId: st.variantId,
+                    codeName: st.codeName,
+                    stars: 1,
+                    sentiment: 'negative_queue',
+                    textIndex: Math.floor(Math.random() * 5),
+                    roomId: st.roomId,
+                  });
+                }
+                st.stage = 'leaving';
+                st.waitSec = 0;
+                st.queueSlotIndex = undefined;
+                st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 26 });
+              }
             }
           }
           nextStudents.push(st);
@@ -1010,8 +1046,18 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                   `🎓 +${formatNumber(starterGradGold)}G`,
                   '#FDE047'
                 );
+                if (reviewCbRef.current && Math.random() < 0.45) {
+                  reviewCbRef.current({
+                    variantId: st.variantId,
+                    codeName: st.codeName,
+                    stars: 5,
+                    sentiment: 'positive_grad',
+                    textIndex: Math.floor(Math.random() * 4),
+                    roomId: st.roomId,
+                  });
+                }
                 st.stage = 'leaving';
-                st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 6, gy: 26 });
+                st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 26 });
               }
             }
           } else if (st.stage === 'examining') {
@@ -1037,6 +1083,16 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           } else if (st.stage === 'resting') {
             st.stamina = 100;
             addPopup(st.gx, st.gy - 0.5, '⚡ +100% HP', '#38BDF8');
+            if (reviewCbRef.current && Math.random() < 0.35) {
+              reviewCbRef.current({
+                variantId: st.variantId,
+                codeName: st.codeName,
+                stars: 5,
+                sentiment: 'positive_dining',
+                textIndex: Math.floor(Math.random() * 3),
+                roomId: 'lounge',
+              });
+            }
             routeStudentToRoom(st, st.completedCourses > 0 && northUnlocked ? 'exam' : pickTrainingRoom(s), s);
           } else if (st.stage === 'deploying') {
             st.hasWizardHat = true;
@@ -1091,7 +1147,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           congestionCbRef.current(ROOMS.filter((r) => isRoomCongested(r)).map((r) => r.id));
         }
         if (queueStatsCbRef.current) {
-          queueStatsCbRef.current({ ...queuedInRoom });
+          queueStatsCbRef.current({ ...queuedInRoom }, studentsRef.current.length);
         }
       }
 
@@ -2255,7 +2311,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         }
         const impatiencePct =
           st.stage === 'queuing'
-            ? Math.min(100, Math.round(((st.waitSec || 0) / 10) * 100))
+            ? Math.min(100, Math.round(((st.waitSec || 0) / 18) * 100))
             : 0;
         onInspectCharacter({
           kind: 'student',

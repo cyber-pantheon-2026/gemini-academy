@@ -43,6 +43,18 @@ export type RoomId =
 
 export type FacultyId = 'claude' | 'chatgpt' | 'grok' | 'deepseek';
 export type StaffId = 'kimi' | 'qwen' | 'minimax' | 'doubao';
+export type ReviewSentiment = 'negative_queue' | 'positive_grad' | 'positive_dining' | 'positive_pet';
+
+export interface AcademyReview {
+  id: string;
+  variantId: CatVariantId;
+  codeName: string;
+  stars: number; // 1..5
+  sentiment: ReviewSentiment;
+  textIndex: number;
+  roomId?: RoomId;
+  createdAt: number;
+}
 
 export type SnackRecipeId =
   | 'starlight_ramen'
@@ -342,6 +354,10 @@ export interface AcademySave {
   claimedAchievements: string[];
   dailyState: DailyQuestState;
   endlessAchievementTiers: Record<string, number>;
+  satisfactionScore: number; // 0..100
+  totalWalkouts: number;
+  totalReviewsCount: number;
+  recentReviews: AcademyReview[];
   introStorySeen: boolean;
 }
 

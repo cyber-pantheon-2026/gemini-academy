@@ -10,6 +10,7 @@ import {
   SNACK_RECIPE_MAP,
 } from '../data/academyData';
 import type {
+  AcademyReview,
   AcademySave,
   BuyMode,
   CatVariantId,
@@ -177,6 +178,71 @@ export function getEndlessTierGems(def: EndlessAchievementDef, tier: number): nu
   return def.baseGems + tier * def.gemsStep;
 }
 
+export function getSatisfactionStarRating(score: number): number {
+  const clamped = Math.max(0, Math.min(100, Number.isFinite(score) ? score : 80));
+  return Number((1.0 + (clamped / 100) * 4.0).toFixed(1));
+}
+
+export function getSatisfactionTuitionMultiplier(score: number): number {
+  if (score >= 85) return 1.15;
+  if (score < 50) return 0.9;
+  return 1.0;
+}
+
+export function getBasePopulationCapForRank(rank: number): number {
+  const table = [0, 8, 14, 22, 32, 45];
+  if (rank < table.length) return table[Math.max(1, rank)];
+  return 45 + (rank - 5) * 15;
+}
+
+export function getCampusPopulationCap(save: AcademySave): {
+  baseCap: number;
+  nextRankCap: number;
+  repFactor: number;
+  effectiveCap: number;
+  spawnRateMult: number;
+} {
+  const rank = Math.max(1, save.headmasterRank || 1);
+  const baseCap = getBasePopulationCapForRank(rank);
+  const nextRankCap = getBasePopulationCapForRank(rank + 1);
+  const score = Math.max(0, Math.min(100, save.satisfactionScore ?? 82));
+
+  let repFactor = 1.0;
+  if (score >= 85) {
+    repFactor = 1.15;
+  } else if (score >= 60) {
+    repFactor = 0.75 + ((score - 60) / 25) * 0.25;
+  } else {
+    repFactor = Math.max(0.35, 0.35 + (score / 60) * 0.4);
+  }
+  const effectiveCap = Math.max(3, Math.round(baseCap * repFactor));
+  const spawnRateMult = Math.max(0.45, Math.min(1.25, 0.45 + (score / 100) * 0.8));
+  return { baseCap, nextRankCap, repFactor, effectiveCap, spawnRateMult };
+}
+
+export function recordStudentReview(
+  save: AcademySave,
+  input: Omit<AcademyReview, 'id' | 'createdAt'>,
+  nowMs = Date.now()
+): AcademySave {
+  const isNegative = input.stars <= 2;
+  const delta = isNegative ? -7 : input.stars >= 5 ? 3 : 1.5;
+  const nextScore = Math.max(10, Math.min(100, (save.satisfactionScore ?? 82) + delta));
+  const entry: AcademyReview = {
+    ...input,
+    id: `rev_${nowMs}_${Math.floor(Math.random() * 10000)}`,
+    createdAt: nowMs,
+  };
+  return {
+    ...save,
+    satisfactionScore: nextScore,
+    totalWalkouts: (save.totalWalkouts || 0) + (isNegative ? 1 : 0),
+    totalReviewsCount: (save.totalReviewsCount || 0) + 1,
+    recentReviews: [entry, ...(save.recentReviews || [])].slice(0, 20),
+    updatedAt: nowMs,
+  };
+}
+
 export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'): AcademySave {
   const rooms = {} as Record<RoomId, RoomProgress>;
   for (const r of ROOMS) {
@@ -250,6 +316,10 @@ export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'):
     claimedAchievements: [],
     dailyState: createFreshDailyState(nowMs),
     endlessAchievementTiers: {},
+    satisfactionScore: 82,
+    totalWalkouts: 0,
+    totalReviewsCount: 0,
+    recentReviews: [],
     introStorySeen: false,
   };
 }
@@ -369,6 +439,7 @@ export function getRoomStats(
         facOutputMult *
         relics.tuitionMult *
         overclockMult *
+        getSatisfactionTuitionMultiplier(save.satisfactionScore ?? 82) *
         getHeadmasterOutputMultiplier(save) *
         getAverageVariantOutputMultiplier(save)
     )
