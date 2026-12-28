@@ -6,6 +6,7 @@ import {
   Coins,
   Gem,
   GraduationCap,
+  Info,
   Maximize2,
   Moon,
   Music,
@@ -145,6 +146,14 @@ export default function App() {
   const [roomQueues, setRoomQueues] = useState<Partial<Record<RoomId, number>>>({});
   const [campusPop, setCampusPop] = useState(0);
   const [reviewsOpen, setReviewsOpen] = useState(false);
+  const [infoModalRoomId, setInfoModalRoomId] = useState<RoomId | null>(null);
+  const [followStudent, setFollowStudent] = useState<{ id: number; codeName: string } | null>(null);
+  const [focusStudentReq, setFocusStudentReq] = useState<{
+    studentId?: number;
+    codeName: string;
+    outcome?: 'active' | 'graduated' | 'rage_quit';
+    seq: number;
+  } | null>(null);
   const [zoomCmd, setZoomCmd] = useState<CameraZoomCommand | null>(null);
   const [storyIdx, setStoryIdx] = useState(0);
   const [storyChars, setStoryChars] = useState(0);
@@ -525,6 +534,42 @@ export default function App() {
     });
     setOfflineReport(null);
   };
+
+  const handleClickReviewItem = useCallback(
+    (rev: AcademyReview) => {
+      academyAudio.playClick();
+      setActiveTab(null);
+      setReviewsOpen(false);
+      if (rev.studentId != null) {
+        setFollowStudent({ id: rev.studentId, codeName: rev.codeName });
+      }
+      setFocusStudentReq({
+        studentId: rev.studentId,
+        codeName: rev.codeName,
+        outcome: rev.outcome,
+        seq: Date.now(),
+      });
+    },
+    []
+  );
+
+  const handleFocusStudentMissing = useCallback(
+    (codeName: string, outcome?: 'active' | 'graduated' | 'rage_quit') => {
+      setFollowStudent(null);
+      const tpl =
+        outcome === 'graduated'
+          ? copy.reviewToastGrad
+          : outcome === 'rage_quit'
+            ? copy.reviewToastAngry
+            : copy.reviewToastGone;
+      showToast(tpl.replace('{name}', codeName));
+    },
+    [copy, showToast]
+  );
+
+  const handleStopFollow = useCallback(() => {
+    setFollowStudent(null);
+  }, []);
 
   // Room unlock & exponential bulk upgrades
   const handleUnlockRoom = (id: RoomId) => {
@@ -926,6 +971,10 @@ export default function App() {
         surgeSeq={surgeSeq}
         resetSeq={resetSeq}
         zoomCmd={zoomCmd}
+        followStudentId={followStudent?.id ?? null}
+        focusStudentReq={focusStudentReq}
+        onStopFollow={handleStopFollow}
+        onFocusStudentMissing={handleFocusStudentMissing}
         onSelectRoom={(id) => {
           academyAudio.playClick();
           setSelectedRoom(id);
@@ -987,7 +1036,10 @@ export default function App() {
             data-testid="hud-reviews-btn"
             onClick={() => {
               academyAudio.playClick();
-              setReviewsOpen(true);
+              setSelectedRoom(null);
+              setSelectedWing(null);
+              setInspectedChar(null);
+              setActiveTab('campus');
             }}
           >
             <span>⭐</span>
@@ -1097,6 +1149,27 @@ export default function App() {
         </button>
       </div>
 
+      {/* v2.9 Floating Follow Camera Status Pill */}
+      {followStudent && (
+        <div className="follow-cam-pill" data-testid="follow-cam-pill">
+          <span>
+            {copy.followBannerPrefix}
+            {followStudent.codeName}
+          </span>
+          <button
+            type="button"
+            className="follow-cam-stop"
+            data-testid="follow-cam-stop-btn"
+            onClick={() => {
+              academyAudio.playClick();
+              setFollowStudent(null);
+            }}
+          >
+            {copy.followCameraStopBtn}
+          </button>
+        </div>
+      )}
+
       {/* Interactive Character Inspector Card (Click any Gemini Cat on Campus!) */}
       {inspectedChar && (
         <aside className="facility-inspector char-inspector" data-testid="character-inspector">
@@ -1133,7 +1206,10 @@ export default function App() {
             <button
               type="button"
               className="close-x-btn"
-              onClick={() => setInspectedChar(null)}
+              onClick={() => {
+                setInspectedChar(null);
+                setFollowStudent(null);
+              }}
               aria-label={copy.closeBtn}
             >
               <X size={18} />
@@ -1228,10 +1304,31 @@ export default function App() {
               </div>
             </div>
             {inspectedChar.kind === 'student' && typeof inspectedChar.id === 'number' && (
-              <button
-                type="button"
-                className="action-btn gold full"
-                data-testid="pet-student-btn"
+              <>
+                <button
+                  type="button"
+                  className={`action-btn full ${followStudent?.id === inspectedChar.id ? 'primary' : ''}`}
+                  data-testid="follow-student-btn"
+                  onClick={() => {
+                    academyAudio.playClick();
+                    if (followStudent?.id === inspectedChar.id) {
+                      setFollowStudent(null);
+                    } else {
+                      setFollowStudent({
+                        id: inspectedChar.id as number,
+                        codeName: inspectedChar.codeName,
+                      });
+                    }
+                  }}
+                >
+                  {followStudent?.id === inspectedChar.id
+                    ? `🎥 ${copy.followCameraStopBtn}`
+                    : copy.followCameraBtn}
+                </button>
+                <button
+                  type="button"
+                  className="action-btn gold full"
+                  data-testid="pet-student-btn"
                 onClick={() => {
                   academyAudio.playUpgrade();
                   setPetPulse({ studentId: inspectedChar.id as number, seq: Date.now() });
@@ -1253,6 +1350,7 @@ export default function App() {
               >
                 {copy.petBoostBtn}
               </button>
+              </>
             )}
           </div>
         </aside>
@@ -1315,14 +1413,29 @@ export default function App() {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              className="close-x-btn"
-              onClick={() => setSelectedRoom(null)}
-              aria-label={copy.closeBtn}
-            >
-              <X size={18} />
-            </button>
+            <div className="inspector-head-actions">
+              <button
+                type="button"
+                className="info-icon-btn"
+                data-testid="room-info-btn"
+                onClick={() => {
+                  academyAudio.playClick();
+                  setInfoModalRoomId(selectedDef.id);
+                }}
+                aria-label={copy.roomInfoTitle}
+                title={copy.roomInfoTitle}
+              >
+                <Info size={16} />
+              </button>
+              <button
+                type="button"
+                className="close-x-btn"
+                onClick={() => setSelectedRoom(null)}
+                aria-label={copy.closeBtn}
+              >
+                <X size={18} />
+              </button>
+            </div>
           </div>
 
           <div className="inspector-scroll-body">
@@ -1789,109 +1902,227 @@ export default function App() {
                 </div>
               </div>
             )}
-            {/* 1. Campus Rooms & Prestige */}
-            {activeTab === 'campus' && (
-              <div className="drawer-grid-wrap">
-                <div className="prestige-card">
-                  <div>
-                    <div className="prestige-eyebrow">
-                      <Sparkles size={14} /> {copy.promoteTitle}
+            {/* 1. v2.9 Unified Headmaster Command & Academy Analytics Center (NO redundant room build grid!) */}
+            {activeTab === 'campus' && (() => {
+              const sat = Math.round(save.satisfactionScore ?? 82);
+              const stars = getSatisfactionStarRating(sat);
+              const popCap = getCampusPopulationCap(save);
+              const passRatePct = Math.round(getExamPassRate(save) * 100);
+              const unlockedBreedDefs = save.unlockedVariants
+                .map((vid) => CAT_VARIANT_MAP[vid])
+                .filter(Boolean);
+              const avgQualityScore = Math.round(
+                105 +
+                  (unlockedBreedDefs.reduce((acc, b) => acc + b.outputMultiplier, 0) /
+                    Math.max(1, unlockedBreedDefs.length)) *
+                    22 +
+                  save.headmasterRank * 6
+              );
+              const qualityGrade =
+                avgQualityScore >= 165 ? 'SSS' : avgQualityScore >= 145 ? 'SS' : avgQualityScore >= 130 ? 'S' : 'A+';
+              let topBottleneckId: RoomId | null = null;
+              let topBottleneckCount = 0;
+              for (const [rid, cnt] of Object.entries(roomQueues) as Array<[RoomId, number]>) {
+                if ((cnt || 0) > topBottleneckCount) {
+                  topBottleneckCount = cnt || 0;
+                  topBottleneckId = rid;
+                }
+              }
+              return (
+                <div className="drawer-grid-wrap" data-testid="campus-analytics-hub">
+                  <div className="prestige-card">
+                    <div>
+                      <div className="prestige-eyebrow">
+                        <Sparkles size={14} /> {copy.promoteTitle}
+                      </div>
+                      <h3>
+                        Lv.{save.headmasterRank} · {pickText(currentRankDef.title, locale)}
+                      </h3>
+                      <p>{pickText(currentRankDef.unlockSummary, locale)}</p>
                     </div>
-                    <h3>
-                      Lv.{save.headmasterRank} · {pickText(currentRankDef.title, locale)}
-                    </h3>
-                    <p>{pickText(currentRankDef.unlockSummary, locale)}</p>
+                    {nextRank ? (
+                      <button
+                        type="button"
+                        className="action-btn gold"
+                        disabled={
+                          save.totalGraduates < nextRank.reqGraduates ||
+                          save.gold < nextRank.costGold
+                        }
+                        onClick={handlePromoteRank}
+                      >
+                        <span>
+                          {copy.promoteBtn} → Lv.{nextRank.rank}
+                        </span>
+                        <b>
+                          🚀 {save.totalGraduates}/{nextRank.reqGraduates} ·{' '}
+                          {formatNumber(nextRank.costGold)}G
+                        </b>
+                      </button>
+                    ) : (
+                      <div className="max-badge">{copy.maxRankReached}</div>
+                    )}
                   </div>
-                  {nextRank ? (
-                    <button
-                      type="button"
-                      className="action-btn gold"
-                      disabled={
-                        save.totalGraduates < nextRank.reqGraduates ||
-                        save.gold < nextRank.costGold
-                      }
-                      onClick={handlePromoteRank}
-                    >
-                      <span>
-                        {copy.promoteBtn} → Lv.{nextRank.rank}
-                      </span>
-                      <b>
-                        🚀 {save.totalGraduates}/{nextRank.reqGraduates} ·{' '}
-                        {formatNumber(nextRank.costGold)}G
-                      </b>
-                    </button>
-                  ) : (
-                    <div className="max-badge">{copy.maxRankReached}</div>
-                  )}
-                </div>
 
-                <div className="card-grid">
-                  {ROOMS.map((room) => {
-                    const prog = save.rooms[room.id];
-                    const st = getRoomStats(save, room.id);
-                    const outBulk = computeBulkUpgrade(
-                      room.baseOutputCost,
-                      GROWTH_OUTPUT,
-                      prog.outputLevel,
-                      save.buyMode,
-                      save.gold
-                    );
-                    const wingUnlocked = save.unlockedWings.includes(room.wingId);
-                    const wingDef = WING_MAP[room.wingId];
-                    return (
-                      <div key={room.id} className={`mgmt-card ${prog.unlocked ? '' : 'is-locked'}`}>
-                        <div className="mgmt-card-top">
-                          <span className="mgmt-icon" style={{ background: room.accent }}>
-                            {room.icon}
-                          </span>
-                          <div>
-                            <h4>{pickText(room.name, locale)}</h4>
-                            <small>
-                              {prog.unlocked
-                                ? `Lv.${prog.outputLevel} · ${st.seats}/${st.maxSeats} · ${formatNumber(st.outputGold)}G`
-                                : !wingUnlocked
-                                  ? `🔒 ${copy.needWingPrefix}「${pickText(wingDef.name, locale)}」`
-                                  : `${copy.needRankPrefix}${room.unlockRank}`}
-                            </small>
+                  <div className="analytics-section-head">
+                    <span>📊 {copy.analyticsTitle}</span>
+                    <span className="analytics-tip">{copy.analyticsClickRoomTip}</span>
+                  </div>
+
+                  <div className="reviews-hero-box">
+                    <div className="reviews-score-col">
+                      <span className="reviews-score-label">{copy.reviewsSatisfactionLabel}</span>
+                      <div className="reviews-star-big">
+                        ⭐ {stars.toFixed(1)} <small>({sat}%)</small>
+                      </div>
+                      <span
+                        className={`reviews-bonus-tag ${sat >= 85 ? 'is-active' : sat < 50 ? 'is-warn' : ''}`}
+                      >
+                        {sat >= 85
+                          ? copy.reviewsBoostActive
+                          : sat < 50
+                            ? copy.reviewsLowWarning
+                            : copy.reviewsNormalStatus}
+                      </span>
+                    </div>
+                    <div className="reviews-bar-wrap">
+                      <div className="reviews-bar-track">
+                        <div
+                          className="reviews-bar-fill"
+                          style={{
+                            width: `${Math.max(4, Math.min(100, sat))}%`,
+                            background:
+                              sat >= 85
+                                ? 'linear-gradient(90deg, #34d399, #fde047)'
+                                : sat < 50
+                                  ? 'linear-gradient(90deg, #ef4444, #f97316)'
+                                  : 'linear-gradient(90deg, #38bdf8, #a78bfa, #fde047)',
+                          }}
+                        />
+                      </div>
+                      <small>
+                        {copy.reviewsNextRankCap}: {popCap.nextRankCap}{' '}
+                        {locale === 'en' ? 'cats' : '名'}
+                      </small>
+                    </div>
+                  </div>
+
+                  <div className="analytics-kpi-grid">
+                    <div className="reviews-kpi">
+                      <span>{copy.reviewsPopCapLabel}</span>
+                      <strong>
+                        {campusPop} / {popCap.effectiveCap}
+                      </strong>
+                    </div>
+                    <div className="reviews-kpi">
+                      <span>{copy.analyticsExamRate}</span>
+                      <strong style={{ color: '#4ADE80' }}>{passRatePct}%</strong>
+                    </div>
+                    <div className="reviews-kpi">
+                      <span>{copy.analyticsAvgQuality}</span>
+                      <strong style={{ color: '#C084FC' }}>
+                        IQ {avgQualityScore} · {qualityGrade}
+                      </strong>
+                    </div>
+                    <div className="reviews-kpi">
+                      <span>{copy.reviewsRevenuePerMin}</span>
+                      <strong>{formatNumber(Math.round(rates.totalGoldPerSec * 60))} G</strong>
+                    </div>
+                    <div className="reviews-kpi">
+                      <span>{copy.analyticsTotalGrads}</span>
+                      <strong>{formatNumber(save.totalGraduates)}</strong>
+                    </div>
+                    <div className="reviews-kpi">
+                      <span>
+                        {copy.reviewsWalkoutsLabel} · {copy.reviewsBottleneckLabel}
+                      </span>
+                      <strong
+                        style={{
+                          color:
+                            (save.totalWalkouts || 0) > 0 || topBottleneckCount >= 3
+                              ? '#FB7185'
+                              : '#4ADE80',
+                        }}
+                      >
+                        {save.totalWalkouts || 0} ·{' '}
+                        {topBottleneckId && topBottleneckCount > 0
+                          ? `${ROOM_MAP[topBottleneckId].icon} ${pickText(ROOM_MAP[topBottleneckId].name, locale)} (${topBottleneckCount})`
+                          : copy.reviewsBottleneckNone}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="analytics-section-head">
+                    <span>🐱 {copy.analyticsBreedDist}</span>
+                  </div>
+                  <div className="breed-dist-grid">
+                    {unlockedBreedDefs.map((b) => {
+                      const pct = Math.min(100, Math.round((b.outputMultiplier / 2.6) * 100));
+                      return (
+                        <div key={b.id} className="breed-dist-row">
+                          <img src={b.spriteUrl} alt={b.id} />
+                          <div className="breed-dist-meta">
+                            <div className="breed-dist-top">
+                              <strong>{pickText(b.name, locale)}</strong>
+                              <span>
+                                ×{b.outputMultiplier.toFixed(1)} · +{Math.round(b.examAptitudeBonus * 100)}% 📝
+                              </span>
+                            </div>
+                            <div className="breed-bar-track">
+                              <div
+                                className="breed-bar-fill"
+                                style={{
+                                  width: `${pct}%`,
+                                  background: `linear-gradient(90deg, ${b.palette[0]}, ${b.palette[2]})`,
+                                }}
+                              />
+                            </div>
                           </div>
                         </div>
-                        {prog.unlocked ? (
-                          <button
-                            type="button"
-                            className="action-btn primary compact"
-                            disabled={save.gold < outBulk.totalCost}
-                            onClick={() => handleBulkUpgradeRoom(room.id, 'outputLevel')}
+                      );
+                    })}
+                  </div>
+
+                  <div className="analytics-section-head">
+                    <span>💬 {copy.reviewsFeedTitle}</span>
+                  </div>
+                  <div className="reviews-feed-list">
+                    {(save.recentReviews || []).length === 0 ? (
+                      <div className="reviews-empty">{copy.reviewsEmptyFeed}</div>
+                    ) : (
+                      (save.recentReviews || []).map((rev) => {
+                        const pool = copy.reviewPool[rev.sentiment] || copy.reviewPool.positive_grad;
+                        const text = pool[rev.textIndex % pool.length] || pool[0];
+                        const vDef = CAT_VARIANT_MAP[rev.variantId];
+                        return (
+                          <div
+                            key={rev.id}
+                            className={`review-item is-clickable ${rev.stars <= 2 ? 'is-neg' : 'is-pos'}`}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => handleClickReviewItem(rev)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') handleClickReviewItem(rev);
+                            }}
                           >
-                            {copy.upgradeOutputBtn} +{outBulk.count} ({formatNumber(outBulk.totalCost)}G)
-                          </button>
-                        ) : !wingUnlocked ? (
-                          <button
-                            type="button"
-                            className="action-btn compact"
-                            disabled
-                            data-testid={`locked-wing-room-${room.id}`}
-                          >
-                            🔒 {copy.needWingPrefix}「{pickText(wingDef.name, locale)}」
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="action-btn gold compact"
-                            disabled={
-                              save.headmasterRank < room.unlockRank ||
-                              save.gold < room.unlockCostGold
-                            }
-                            onClick={() => handleUnlockRoom(room.id)}
-                          >
-                            {copy.unlockRoomBtn} ({formatNumber(room.unlockCostGold)}G)
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
+                            {vDef?.spriteUrl && <img src={vDef.spriteUrl} alt={rev.codeName} />}
+                            <div className="review-body">
+                              <div className="review-meta">
+                                <strong>{rev.codeName}</strong>
+                                <span className="review-stars">
+                                  {'★'.repeat(rev.stars)}
+                                  {'☆'.repeat(5 - rev.stars)}
+                                </span>
+                              </div>
+                              <p>{text}</p>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* 2. Cat Snack Bar */}
             {activeTab === 'snackbar' && (
@@ -2629,6 +2860,47 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* v2.9 Room Info Guide Modal Popup (opened via ⓘ button in any Room Inspector) */}
+      {infoModalRoomId && ROOM_MAP[infoModalRoomId] && (() => {
+        const infoDef = ROOM_MAP[infoModalRoomId];
+        const guide = copy.roomGuides[infoDef.kind];
+        return (
+          <div
+            className="modal-backdrop"
+            data-testid="room-info-modal"
+            onClick={() => setInfoModalRoomId(null)}
+          >
+            <div className="modal-card room-info-card" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-head">
+                <h3>
+                  {infoDef.icon} {pickText(infoDef.name, locale)} — {copy.roomInfoTitle}
+                </h3>
+                <button
+                  type="button"
+                  className="close-x-btn"
+                  data-testid="room-info-close-btn"
+                  onClick={() => setInfoModalRoomId(null)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="room-info-section">
+                <h4>{copy.roomInfoRoleLabel}</h4>
+                <p>{guide.role}</p>
+              </div>
+              <div className="room-info-section">
+                <h4>{copy.roomInfoMechLabel}</h4>
+                <p>{guide.mech}</p>
+              </div>
+              <div className="room-info-section">
+                <h4>{copy.roomInfoTipLabel}</h4>
+                <p>{guide.tip}</p>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Academy Reviews & Operations Analytics Modal (v2.8) */}
       {reviewsOpen && (() => {

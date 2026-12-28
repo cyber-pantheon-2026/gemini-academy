@@ -15,6 +15,7 @@ import {
   isInsideCrossroadsPlaza,
   vectorToDir8,
 } from '../engine/gridPathfinding';
+import { sortIsometricDrawables, type IsoBox } from '../engine/isoDepthSort';
 import {
   formatNumber,
   getAssignedFacultyForRoom,
@@ -97,6 +98,15 @@ interface CampusCanvasProps {
   surgeSeq: number;
   resetSeq: number;
   zoomCmd: CameraZoomCommand | null;
+  followStudentId?: number | null;
+  focusStudentReq?: {
+    studentId?: number;
+    codeName: string;
+    outcome?: 'active' | 'graduated' | 'rage_quit';
+    seq: number;
+  } | null;
+  onStopFollow?: () => void;
+  onFocusStudentMissing?: (codeName: string, outcome?: 'active' | 'graduated' | 'rage_quit') => void;
   onSelectRoom: (id: RoomId) => void;
   onSelectLockedWing: (wingId: WingId) => void;
   onInspectCharacter: (char: InspectedCharacter) => void;
@@ -267,6 +277,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   surgeSeq,
   resetSeq,
   zoomCmd,
+  followStudentId = null,
+  focusStudentReq = null,
+  onStopFollow,
+  onFocusStudentMissing,
   onSelectRoom,
   onSelectLockedWing,
   onInspectCharacter,
@@ -294,6 +308,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   const reviewCbRef = useRef(onStudentReview);
   const congestionCbRef = useRef(onCongestionChange);
   const queueStatsCbRef = useRef(onQueueStatsChange);
+  const followIdRef = useRef<number | null>(followStudentId);
+  const stopFollowCbRef = useRef(onStopFollow);
+  const focusMissingCbRef = useRef(onFocusStudentMissing);
+  const inspectCbRef = useRef(onInspectCharacter);
 
   saveRef.current = save;
   localeRef.current = locale;
@@ -308,6 +326,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   reviewCbRef.current = onStudentReview;
   congestionCbRef.current = onCongestionChange;
   queueStatsCbRef.current = onQueueStatsChange;
+  followIdRef.current = followStudentId;
+  stopFollowCbRef.current = onStopFollow;
+  focusMissingCbRef.current = onFocusStudentMissing;
+  inspectCbRef.current = onInspectCharacter;
 
   // Camera starts focused warmly on the Core Hall (gx=34, gy=26) with zoom = 0.92!
   const defaultFocusIso = gridToIso(34, 26);
@@ -437,12 +459,14 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       });
       if (reviewCbRef.current && Math.random() < 0.45) {
         reviewCbRef.current({
+          studentId: st.id,
           variantId: st.variantId,
           codeName: st.codeName,
           stars: 5,
           sentiment: 'positive_pet',
           textIndex: Math.floor(Math.random() * 3),
           roomId: st.roomId,
+          outcome: 'active',
         });
       }
     }
@@ -455,6 +479,48 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       st.hasWizardHat = true;
     }
   }, [surgeSeq]);
+
+  // v2.9 Click-Review Jump & Camera Follow Focus Handler!
+  useEffect(() => {
+    if (!focusStudentReq) return;
+    const found = studentsRef.current.find(
+      (s) =>
+        (focusStudentReq.studentId != null && s.id === focusStudentReq.studentId) ||
+        s.codeName === focusStudentReq.codeName
+    );
+    if (!found) {
+      if (stopFollowCbRef.current) stopFollowCbRef.current();
+      if (focusMissingCbRef.current) {
+        focusMissingCbRef.current(focusStudentReq.codeName, focusStudentReq.outcome);
+      }
+      return;
+    }
+    const iso = gridToIso(found.gx, found.gy);
+    camRef.current.worldX = iso.x;
+    camRef.current.worldY = iso.y;
+    camRef.current.zoom = Math.max(camRef.current.zoom, 1.35);
+    const impatiencePct =
+      found.stage === 'queuing'
+        ? Math.min(100, Math.round((Math.max(0, (found.waitSec || 0) - 7) / 58) * 100))
+        : 0;
+    inspectCbRef.current({
+      kind: 'student',
+      id: found.id,
+      codeName: found.codeName,
+      variantId: found.variantId,
+      roomId: found.roomId,
+      stage: found.stage,
+      stamina: Math.round(found.stamina),
+      iq: found.iq,
+      impatiencePct,
+      progress: found.progress,
+      petBoosted: found.petBoostSec > 0,
+      isSleeping: Boolean(found.isSleeping),
+      diningPhase: found.diningPhase,
+      hasWizardHat: Boolean(found.hasWizardHat),
+      isAngryWalkout: Boolean(found.isAngryWalkout),
+    });
+  }, [focusStudentReq]);
 
   useEffect(() => {
     spriteAnimator.loadAll();
@@ -962,12 +1028,14 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 addPopup(st.gx, st.gy - 0.8, '💢 1★', '#FB7185');
                 if (reviewCbRef.current) {
                   reviewCbRef.current({
+                    studentId: st.id,
                     variantId: st.variantId,
                     codeName: st.codeName,
                     stars: 1,
                     sentiment: 'negative_queue',
                     textIndex: Math.floor(Math.random() * 5),
                     roomId: st.roomId,
+                    outcome: 'rage_quit',
                   });
                 }
                 st.stage = 'leaving';
@@ -1113,12 +1181,14 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 );
                 if (reviewCbRef.current && Math.random() < 0.45) {
                   reviewCbRef.current({
+                    studentId: st.id,
                     variantId: st.variantId,
                     codeName: st.codeName,
                     stars: 5,
                     sentiment: 'positive_grad',
                     textIndex: Math.floor(Math.random() * 4),
                     roomId: st.roomId,
+                    outcome: 'graduated',
                   });
                 }
                 st.stage = 'leaving';
@@ -1159,12 +1229,14 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             addPopup(st.gx, st.gy - 0.5, '⚡ +100% HP', '#38BDF8');
             if (reviewCbRef.current && Math.random() < 0.35) {
               reviewCbRef.current({
+                studentId: st.id,
                 variantId: st.variantId,
                 codeName: st.codeName,
                 stars: 5,
                 sentiment: 'positive_dining',
                 textIndex: Math.floor(Math.random() * 3),
                 roomId: 'lounge',
+                outcome: 'active',
               });
             }
             routeStudentToRoom(st, st.completedCourses > 0 && examUnlocked ? 'exam' : pickTrainingRoom(s), s);
@@ -1222,6 +1294,19 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         }
         if (queueStatsCbRef.current) {
           queueStatsCbRef.current({ ...queuedInRoom }, studentsRef.current.length);
+        }
+      }
+
+      // Smooth Follow Camera Lerp (automatically unlocks if student leaves the map!)
+      if (followIdRef.current != null && !cam.dragging) {
+        const targetSt = studentsRef.current.find((st) => st.id === followIdRef.current);
+        if (targetSt) {
+          const tp = gridToIso(targetSt.gx, targetSt.gy);
+          const alpha = Math.min(1, dt * 6.5);
+          cam.worldX += (tp.x - cam.worldX) * alpha;
+          cam.worldY += (tp.y - cam.worldY) * alpha;
+        } else if (stopFollowCbRef.current) {
+          stopFollowCbRef.current();
         }
       }
 
@@ -1288,8 +1373,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         }
       }
 
-      // 2. UNIFIED PAINTER'S ALGORITHM DEPTH-SORT QUEUE (Walls + Props + Trees + Relics + Faculty + Orbs + Students!)
-      type Drawable = { depth: number; draw: () => void };
+      // 2. UNIFIED PAINTER'S ALGORITHM + EXACT WALL-PLANE TOPOLOGICAL DEPTH-SORT QUEUE
+      type Drawable = { depth: number; isoBox?: IsoBox; isWall?: boolean; wallOverlay?: boolean; draw: () => void };
       const drawables: Drawable[] = [];
 
       // 2a. Outdoor Lush Magic Forest Trees, Hedges & Lamps
@@ -1327,14 +1412,16 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         });
       }
 
-      // 2a-bis. GRAND ENTRANCE FOYER (學院玄關處: Arch, Potted Plants, Welcome Counter, Bookshelves & Door Attendants!)
+      // 2a-bis. GRAND ENTRANCE FOYER (v2.9 Majestic Magical Landmarks: Golden Gemini Statue, Floating Crystal Obelisk, Benches & Potted Plants!)
       {
         const foyerArchImg = spriteAnimator.getArchImage('prop_foyer_arch');
-        const pottedImg = spriteAnimator.getArchImage('prop_potted_plant') ?? spriteAnimator.getPropImage('hedge_flower');
+        const potted1 = spriteAnimator.getArchImage('prop_potted_plant') ?? spriteAnimator.getPropImage('hedge_flower');
+        const potted2 = spriteAnimator.getArchImage('prop_potted_plant_2') ?? potted1;
+        const potted3 = spriteAnimator.getArchImage('prop_potted_plant_3') ?? potted1;
         const pillarImg = spriteAnimator.getArchImage('prop_pillar');
-        const counterImg = spriteAnimator.getArchImage('prop_welcome_counter') ?? spriteAnimator.getPropImage('desk');
-        const bookshelfImg = spriteAnimator.getPropImage('bookshelf');
-        const podiumImg = spriteAnimator.getPropImage('exam_podium');
+        const benchImg = spriteAnimator.getPropImage('plaza_bench') ?? spriteAnimator.getArchImage('prop_plaza_bench');
+        const statueImg = spriteAnimator.getPropImage('golden_statue') ?? spriteAnimator.getArchImage('prop_golden_statue');
+        const obeliskImg = spriteAnimator.getPropImage('crystal_obelisk') ?? spriteAnimator.getArchImage('prop_crystal_obelisk');
 
         // Grand Isometric 2:1 Perpendicular Stone Archway at Foyer Entrance (gx=14, gy=26; 256x256, anchorX=120, anchorY=225 -> straddles NW->SE stone boulevard!)
         const archP = gridToIso(14, 26);
@@ -1379,32 +1466,52 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
-        const foyerProps: Array<{ gx: number; gy: number; img: HTMLImageElement | null; sz: number; bias?: number }> = [
-          // Lush Indoor Potted Plants lining the Foyer & Forest Stone Boulevard
-          { gx: 15.5, gy: 22.5, img: pottedImg, sz: 42 },
-          { gx: 19.5, gy: 22.5, img: pottedImg, sz: 42 },
-          { gx: 15.5, gy: 29.5, img: pottedImg, sz: 42 },
-          { gx: 19.5, gy: 29.5, img: pottedImg, sz: 42 },
-          { gx: 10, gy: 24.2, img: pottedImg, sz: 40 },
-          { gx: 10, gy: 27.8, img: pottedImg, sz: 40 },
-          { gx: 6, gy: 24.2, img: pottedImg, sz: 40 },
-          { gx: 6, gy: 27.8, img: pottedImg, sz: 40 },
-          // Foyer Welcome Counter, Bookshelves & Guide Lectern
-          { gx: 18, gy: 22.5, img: counterImg, sz: 54 },
-          { gx: 16.5, gy: 21.6, img: bookshelfImg, sz: 44 },
-          { gx: 19.8, gy: 21.6, img: bookshelfImg, sz: 44 },
-          { gx: 18, gy: 29.5, img: podiumImg, sz: 40 },
+        const foyerProps: Array<{
+          gx: number;
+          gy: number;
+          img: HTMLImageElement | null;
+          sz: number;
+          bias?: number;
+          bob?: boolean;
+        }> = [
+          // Symmetrical Hand-Painted Potted Plants lining Foyer & Forest Stone Boulevard
+          { gx: 15.2, gy: 21.8, img: potted1, sz: 40 },
+          { gx: 20.2, gy: 21.8, img: potted2, sz: 40 },
+          { gx: 15.2, gy: 30.2, img: potted2, sz: 40 },
+          { gx: 20.2, gy: 30.2, img: potted3, sz: 40 },
+          { gx: 10, gy: 24.2, img: potted1, sz: 38 },
+          { gx: 10, gy: 27.8, img: potted2, sz: 38 },
+          { gx: 6, gy: 24.2, img: potted3, sz: 38 },
+          { gx: 6, gy: 27.8, img: potted1, sz: 38 },
+          // Symmetrical Garden Benches framing the Grand Welcome Plaza
+          { gx: 15.7, gy: 22.9, img: benchImg, sz: 52 },
+          { gx: 19.8, gy: 22.9, img: benchImg, sz: 52 },
+          { gx: 15.7, gy: 29.1, img: benchImg, sz: 52 },
+          { gx: 19.8, gy: 29.1, img: benchImg, sz: 52 },
+          // Majestic Flanking Magical Landmarks: Golden Gemini Statue (North) & Floating Crystal Obelisk (South)
+          { gx: 17.8, gy: 22.4, img: statueImg, sz: 78, bias: 2 },
+          { gx: 17.8, gy: 29.5, img: obeliskImg, sz: 74, bias: 2, bob: true },
         ];
         for (const fp of foyerProps) {
           if (!fp.img) continue;
           const pt = gridToIso(fp.gx, fp.gy);
-          if (!isIsoVisible(pt.x, pt.y, 90)) continue;
+          if (!isIsoVisible(pt.x, pt.y, 110)) continue;
           const img = fp.img;
-          const sz = fp.sz;
+          const w = fp.sz;
+          const h = img.naturalWidth > 0 ? w * (img.naturalHeight / img.naturalWidth) : w;
+          const hoverY = fp.bob ? Math.sin(nowSec * 2.4) * 4.5 : 0;
           drawables.push({
             depth: computePainterDepth(fp.gx, fp.gy, fp.bias ?? 0),
             draw: () => {
-              ctx.drawImage(img, pt.x - sz / 2, pt.y - sz + 12, sz, sz);
+              if (fp.bob) {
+                ctx.save();
+                ctx.fillStyle = 'rgba(139, 92, 246, 0.28)';
+                ctx.beginPath();
+                ctx.ellipse(pt.x, pt.y + 4, 18, 8, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+              ctx.drawImage(img, pt.x - w / 2, pt.y - h + 14 + hoverY, w, h);
             },
           });
         }
@@ -1524,6 +1631,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               const frac = span / SEG;
               drawables.push({
                 depth: computePainterDepth(segMidGx, wallY0, -18),
+                isWall: true,
+                isoBox: { minX: gxStart, maxX: gxStart + span, minY: wallY0, maxY: wallY0 },
                 draw: () => {
                   ctx.save();
                   if (!isActive) ctx.globalAlpha = 0.7;
@@ -1558,6 +1667,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               const frac = span / SEG;
               drawables.push({
                 depth: computePainterDepth(wallX0, segMidGy, -18),
+                isWall: true,
+                isoBox: { minX: wallX0, maxX: wallX0, minY: gyStart, maxY: gyStart + span },
                 draw: () => {
                   ctx.save();
                   if (!isActive) ctx.globalAlpha = 0.7;
@@ -1601,6 +1712,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 const frac = span / SEG;
                 drawables.push({
                   depth: computePainterDepth(segMidGx, frontWallY, 4),
+                  isWall: true,
+                  isoBox: { minX: gxStart, maxX: gxStart + span, minY: frontWallY, maxY: frontWallY },
                   draw: () => {
                     ctx.save();
                     ctx.globalAlpha = !isActive ? 0.55 : isDoorSeg ? 0.96 : 0.84;
@@ -1635,6 +1748,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 const frac = span / SEG;
                 drawables.push({
                   depth: computePainterDepth(eastWallX, segMidGy, 4),
+                  isWall: true,
+                  isoBox: { minX: eastWallX, maxX: eastWallX, minY: gyStart, maxY: gyStart + span },
                   draw: () => {
                     ctx.save();
                     ctx.globalAlpha = !isActive ? 0.55 : isDoorSeg ? 0.96 : 0.84;
@@ -1706,6 +1821,93 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             { gx: room.rect.x1 + 0.55, gy: room.rect.y2 - 0.55, img: plants[roomSeed % 3], sz: 36 + (roomSeed % 3) * 3 },
             { gx: room.rect.x2 - 0.55, gy: room.rect.y2 - 0.55, img: plants[(roomSeed + 1) % 3], sz: 36 + ((roomSeed + 1) % 3) * 3 },
           ];
+          // v2.9 Admissions Hall Cozy Reception Backdrop (NE Coffee Bar, Archive Cabinet, Bulletin + NW Waiting Bench, Potted Plant & Glowing Corner Magic Lamp!)
+          if (room.kind === 'admissions') {
+            const coffeeImg = spriteAnimator.getArchImage('prop_coffee_bar_ne') ?? spriteAnimator.getPropImage('coffee_bar_ne');
+            const cabinetImg = spriteAnimator.getArchImage('prop_cabinet_ne') ?? spriteAnimator.getPropImage('cabinet_ne');
+            const lampImg = spriteAnimator.getArchImage('prop_magic_lamp') ?? spriteAnimator.getPropImage('magic_lamp');
+            const bulletinImg = spriteAnimator.getArchImage('prop_bulletin_ne') ?? spriteAnimator.getPropImage('bulletin_ne');
+            const benchImg = spriteAnimator.getPropImage('plaza_bench') ?? spriteAnimator.getArchImage('prop_plaza_bench');
+
+            // NE back wall (behind the 4 reception counters — strictly zero queue blocking!)
+            if (cabinetImg) {
+              const cp = gridToIso(room.rect.x1 + 1.4, room.rect.y1 - 0.1);
+              if (isIsoVisible(cp.x, cp.y, 100)) {
+                drawables.push({
+                  depth: computePainterDepth(room.rect.x1 + 1.4, room.rect.y1 - 0.1, 110),
+                  wallOverlay: true,
+                  isoBox: { minX: room.rect.x1 + 0.5, maxX: room.rect.x1 + 2.3, minY: room.rect.y1 - 0.5, maxY: room.rect.y1 },
+                  draw: () => {
+                    const w = 64;
+                    const h = cabinetImg.naturalWidth > 0 ? w * (cabinetImg.naturalHeight / cabinetImg.naturalWidth) : 64;
+                    ctx.drawImage(cabinetImg, cp.x - w / 2, cp.y - h + 14, w, h);
+                  },
+                });
+              }
+            }
+            if (coffeeImg) {
+              const bp = gridToIso(room.rect.x2 - 1.5, room.rect.y1 - 0.1);
+              if (isIsoVisible(bp.x, bp.y, 100)) {
+                drawables.push({
+                  depth: computePainterDepth(room.rect.x2 - 1.5, room.rect.y1 - 0.1, 110),
+                  wallOverlay: true,
+                  isoBox: { minX: room.rect.x2 - 2.4, maxX: room.rect.x2 - 0.6, minY: room.rect.y1 - 0.5, maxY: room.rect.y1 },
+                  draw: () => {
+                    const w = 72;
+                    const h = coffeeImg.naturalWidth > 0 ? w * (coffeeImg.naturalHeight / coffeeImg.naturalWidth) : 72;
+                    ctx.drawImage(coffeeImg, bp.x - w / 2, bp.y - h + 14, w, h);
+                  },
+                });
+              }
+            }
+            if (bulletinImg) {
+              const bulP = gridToIso((room.rect.x1 + room.rect.x2) / 2, room.rect.y1 - 0.12);
+              if (isIsoVisible(bulP.x, bulP.y, 90)) {
+                drawables.push({
+                  depth: computePainterDepth((room.rect.x1 + room.rect.x2) / 2, room.rect.y1 - 0.12, 115),
+                  wallOverlay: true,
+                  isoBox: { minX: room.rect.x1 + 4, maxX: room.rect.x1 + 6, minY: room.rect.y1 - 0.5, maxY: room.rect.y1 - 0.12 },
+                  draw: () => {
+                    const bw = 54;
+                    const bh = bulletinImg.naturalWidth > 0 ? bw * (bulletinImg.naturalHeight / bulletinImg.naturalWidth) : 54;
+                    ctx.drawImage(bulletinImg, bulP.x - bw / 2, bulP.y - bh + 2, bw, bh);
+                  },
+                });
+              }
+            }
+            // NW left wall waiting lounge bench + glowing corner magic lamps!
+            if (benchImg) {
+              const wp = gridToIso(room.rect.x1 + 0.15, room.rect.y1 + 3.2);
+              if (isIsoVisible(wp.x, wp.y, 90)) {
+                drawables.push({
+                  depth: computePainterDepth(room.rect.x1 + 0.15, room.rect.y1 + 3.2, 0),
+                  draw: () => {
+                    const w = 52;
+                    const h = benchImg.naturalWidth > 0 ? w * (benchImg.naturalHeight / benchImg.naturalWidth) : 52;
+                    ctx.drawImage(benchImg, wp.x - w / 2, wp.y - h + 12, w, h);
+                  },
+                });
+              }
+            }
+            if (lampImg) {
+              for (const [lgx, lgy] of [
+                [room.rect.x1 + 0.25, room.rect.y1 + 0.35],
+                [room.rect.x2 - 0.25, room.rect.y1 + 0.35],
+              ]) {
+                const lp = gridToIso(lgx, lgy);
+                if (!isIsoVisible(lp.x, lp.y, 90)) continue;
+                drawables.push({
+                  depth: computePainterDepth(lgx, lgy, 4),
+                  draw: () => {
+                    const w = 44;
+                    const h = lampImg.naturalWidth > 0 ? w * (lampImg.naturalHeight / lampImg.naturalWidth) : 64;
+                    ctx.drawImage(lampImg, lp.x - w / 2, lp.y - h + 12, w, h);
+                  },
+                });
+              }
+            }
+          }
+
           // Enlarged Teacher Lectern + v2.8 Raised Wooden Dais + Wall-Mounted Blackboard & Bulletin Board ONLY in classrooms!
           if (room.kind === 'training' || room.kind === 'exam') {
             const daisImg = spriteAnimator.getArchImage('prop_podium_dais') ?? spriteAnimator.getPropImage('podium_dais');
@@ -1732,6 +1934,13 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 drawables.push({
                   // Strictly ABOVE all overlapping NE back wall segments (zero brick wall clipping!), yet strictly behind dais/teacher!
                   depth: computePainterDepth(room.lectern.gx + 0.15, room.rect.y1 - 0.12, 115),
+                  wallOverlay: true,
+                  isoBox: {
+                    minX: room.lectern.gx - 0.9,
+                    maxX: room.lectern.gx + 1.2,
+                    minY: room.rect.y1 - 0.5,
+                    maxY: room.rect.y1 - 0.12,
+                  },
                   draw: () => {
                     const bw = 78;
                     const bh = blackboardImg.naturalWidth > 0 ? bw * (blackboardImg.naturalHeight / blackboardImg.naturalWidth) : 78;
@@ -1746,6 +1955,13 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 drawables.push({
                   // Strictly ABOVE all overlapping NE back wall segments (zero brick wall clipping!)
                   depth: computePainterDepth(room.lectern.gx - 2.15, room.rect.y1 - 0.12, 115),
+                  wallOverlay: true,
+                  isoBox: {
+                    minX: room.lectern.gx - 3.0,
+                    maxX: room.lectern.gx - 1.3,
+                    minY: room.rect.y1 - 0.5,
+                    maxY: room.rect.y1 - 0.12,
+                  },
                   draw: () => {
                     const bw = 54;
                     const bh = bulletinImg.naturalWidth > 0 ? bw * (bulletinImg.naturalHeight / bulletinImg.naturalWidth) : 54;
@@ -1917,6 +2133,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             const frac = span / SEG;
             drawables.push({
               depth: computePainterDepth(gxStart + span / 2, gy, depthBias),
+              isWall: true,
+              isoBox: { minX: gxStart, maxX: gxStart + span, minY: gy, maxY: gy },
               draw: () => {
                 ctx.save();
                 ctx.globalAlpha = alpha;
@@ -1940,6 +2158,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             const frac = span / SEG;
             drawables.push({
               depth: computePainterDepth(gx, gyStart + span / 2, depthBias),
+              isWall: true,
+              isoBox: { minX: gx, maxX: gx, minY: gyStart, maxY: gyStart + span },
               draw: () => {
                 ctx.save();
                 ctx.globalAlpha = alpha;
@@ -2112,6 +2332,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const variant = CAT_VARIANT_MAP[st.variantId] ?? CAT_VARIANT_MAP.starlight;
         drawables.push({
           depth: computePainterDepth(st.gx, st.gy, 8),
+          isoBox: { minX: st.gx - 0.18, maxX: st.gx + 0.18, minY: st.gy - 0.18, maxY: st.gy + 0.18 },
           draw: () => {
             const waitSec = st.stage === 'queuing' ? (st.waitSec || 0) : 0;
             const impatientJitterX = waitSec >= 5 ? Math.sin(nowSec * 18 + st.id) * 1.4 : 0;
@@ -2239,9 +2460,9 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         });
       }
 
-      // Execute Unified Painter's Depth Sort!
-      drawables.sort((a, b) => a.depth - b.depth);
-      for (const d of drawables) d.draw();
+      // Execute Exact Isometric Wall-Plane Topological Depth Sort (ZERO wall-entity clipping!)
+      const sortedDrawables = sortIsometricDrawables(drawables);
+      for (const d of sortedDrawables) d.draw();
 
       // 3. DIMMED UNLIT ROOMS SHADOW OVERLAY (rgba(6, 8, 18, 0.72) — real darkened castle halls, NO solid black squares!)
       // + STRICT LINEAR NEXT-WING ROYAL CHARTER PLAQUE!
@@ -2537,10 +2758,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         for (const dec of OUTDOOR_FOREST) {
           if (dec.kind === 'lamp') drawGlow(dec.gx, dec.gy - 0.5, 58, 'warm', 0.9);
         }
-        // Grand Entrance Foyer Arch & Pillars
+        // Grand Entrance Foyer Arch, Golden Statue & Floating Crystal Obelisk Glows!
         drawGlow(14, 26, 95, 'warm', 0.95);
-        drawGlow(18, 22.5, 68, 'warm', 0.75);
-        drawGlow(18, 29.5, 68, 'warm', 0.75);
+        drawGlow(17.8, 22.4, 76, 'warm', 0.8);
+        drawGlow(17.8, 29.5, 86, 'star', 0.95);
         // Crossroads Plazas & Purchased Relics
         for (const pz of CROSSROADS_PLAZAS) {
           drawGlow(pz.cx, pz.cy, 118, 'star', 0.8);
@@ -2556,6 +2777,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             drawGlow(26.2, 28.5, 78, 'warm', 0.55);
             drawGlow(40.5, 28.5, 78, 'warm', 0.55);
             drawGlow(33.5, 31.5, 84, 'warm', 0.52);
+          } else if (room.kind === 'admissions') {
+            drawGlow(room.rect.x1 + 0.3, room.rect.y1 + 0.4, 72, 'warm', 0.85);
+            drawGlow(room.rect.x2 - 0.3, room.rect.y1 + 0.4, 72, 'warm', 0.85);
+            drawGlow(rcx, rcy, 102, 'warm', 0.55);
           } else if (room.kind === 'production') {
             drawGlow(rcx, rcy, 130, 'star', 1.05);
           } else {
@@ -2754,7 +2979,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     }
     const dx = e.clientX - camRef.current.lastX;
     const dy = e.clientY - camRef.current.lastY;
-    if (Math.hypot(dx, dy) > 4) camRef.current.moved = true;
+    if (Math.hypot(dx, dy) > 4) {
+      camRef.current.moved = true;
+      if (followIdRef.current != null && stopFollowCbRef.current) {
+        stopFollowCbRef.current();
+      }
+    }
     camRef.current.worldX -= dx / camRef.current.zoom;
     camRef.current.worldY -= dy / camRef.current.zoom;
     camRef.current.lastX = e.clientX;

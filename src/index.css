@@ -1535,3 +1535,213 @@ body,
     max-height: 62dvh;
   }
 }
+
+/* v2.9 Unified Campus Analytics Hub & Room Info Modal */
+.analytics-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.analytics-kpi-grid .reviews-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 11, 36, 0.68);
+  border: 1px solid rgba(196, 181, 253, 0.22);
+}
+
+.analytics-kpi-grid .reviews-kpi span {
+  font-size: 0.72rem;
+  color: #cbd5e1;
+}
+
+.analytics-kpi-grid .reviews-kpi strong {
+  font-size: 0.92rem;
+  color: #fde047;
+}
+
+.analytics-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #fde047;
+  margin-top: 6px;
+}
+
+.analytics-tip {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #a5b4fc;
+}
+
+.breed-dist-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.breed-dist-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(15, 11, 36, 0.65);
+  border: 1px solid rgba(196, 181, 253, 0.2);
+}
+
+.breed-dist-row img {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.breed-dist-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.breed-dist-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.76rem;
+  color: #f8fafc;
+}
+
+.breed-dist-top span {
+  color: #fde047;
+  font-weight: 800;
+}
+
+.breed-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.breed-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.inspector-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.info-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(165, 180, 252, 0.45);
+  background: rgba(56, 189, 248, 0.16);
+  color: #bae6fd;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.info-icon-btn:hover {
+  transform: scale(1.06);
+  background: rgba(56, 189, 248, 0.3);
+  color: #fff;
+}
+
+.room-info-card {
+  max-width: 480px;
+  width: min(92vw, 480px);
+}
+
+.room-info-section {
+  background: rgba(15, 11, 36, 0.62);
+  border: 1px solid rgba(196, 181, 253, 0.22);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.room-info-section h4 {
+  margin: 0 0 6px;
+  font-size: 0.84rem;
+  color: #fde047;
+}
+
+.room-info-section p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: #e2e8f0;
+}
+
+.review-item.is-clickable {
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.review-item.is-clickable:hover {
+  transform: translateY(-1px);
+  border-color: rgba(253, 224, 71, 0.55);
+  background: rgba(38, 26, 78, 0.88);
+}
+
+.follow-cam-pill {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 14px;
+  border-radius: 999px;
+  background: rgba(24, 16, 56, 0.92);
+  border: 1.5px solid #fde047;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: #fef08a;
+  font-size: 0.8rem;
+  font-weight: 800;
+  backdrop-filter: blur(8px);
+}
+
+.follow-cam-stop {
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  background: rgba(220, 38, 38, 0.25);
+  color: #fecaca;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.follow-cam-stop:hover {
+  background: rgba(220, 38, 38, 0.45);
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .analytics-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .breed-dist-grid {
+    grid-template-columns: 1fr;
+  }
+}

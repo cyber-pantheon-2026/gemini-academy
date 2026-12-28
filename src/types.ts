@@ -47,12 +47,14 @@ export type ReviewSentiment = 'negative_queue' | 'positive_grad' | 'positive_din
 
 export interface AcademyReview {
   id: string;
+  studentId?: number;
   variantId: CatVariantId;
   codeName: string;
   stars: number; // 1..5
   sentiment: ReviewSentiment;
   textIndex: number;
   roomId?: RoomId;
+  outcome?: 'active' | 'graduated' | 'rage_quit';
   createdAt: number;
 }
 

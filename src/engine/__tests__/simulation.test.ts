@@ -34,6 +34,7 @@ import {
 import { doesPathCrossAnyWall, findGridPath, vectorToDir8 } from '../gridPathfinding';
 import { normalizeAcademySave } from '../cloudSave';
 import { computePainterDepth } from '../../components/CampusCanvas';
+import { sortIsometricDrawables } from '../isoDepthSort';
 
 describe('Gemini Magic Academy v2.2 — Balanced Economy, 72x54 City, Daily & Endless Achievements', () => {
   it('prevents early-game inflation: fresh save earns < 10,000G in 2 minutes & offline grants 0 direct gems', () => {
@@ -171,12 +172,44 @@ describe('Gemini Magic Academy v2.2 — Balanced Economy, 72x54 City, Daily & En
     expect(getCampusPopulationCap({ ...save, headmasterRank: 3 }).baseCap).toBe(22);
   });
 
-  it('orders Painter Depth Sort strictly back-to-front so students never clip behind desks', () => {
+  it('orders Painter Depth Sort & v2.9 exact Wall-Plane Topological Sort so corridor students NEVER clip in front of NE/NW walls', () => {
     const wallDepth = computePainterDepth(30, 18, -25);
     const deskDepth = computePainterDepth(32, 20, 0);
     const studentInFrontDepth = computePainterDepth(32.35, 20.35, 8);
     expect(wallDepth).toBeLessThan(deskDepth);
     expect(deskDepth).toBeLessThan(studentInFrontDepth);
+
+    // Classic isometric blind-spot test: student walking behind a 3-tile NE wall at (gx = i + 2.65, gy = W - 0.45)
+    // has a LARGER raw `gx + gy` than the wall midpoint, yet MUST sort strictly BEFORE (behind) the NE wall!
+    const i = 28;
+    const W = 27.5;
+    const items = [
+      { id: 'student_behind_ne', depth: computePainterDepth(i + 2.65, W - 0.45, 8), isoBox: { minX: i + 2.47, maxX: i + 2.83, minY: W - 0.63, maxY: W - 0.27 } },
+      { id: 'ne_wall', depth: computePainterDepth(i + 1.5, W, -18), isWall: true, isoBox: { minX: i, maxX: i + 3, minY: W, maxY: W } },
+      { id: 'student_in_front_ne', depth: computePainterDepth(i + 0.35, W + 0.45, 8), isoBox: { minX: i + 0.17, maxX: i + 0.53, minY: W + 0.27, maxY: W + 0.63 } },
+    ];
+    const sorted = sortIsometricDrawables(items);
+    expect(sorted.findIndex((x) => x.id === 'student_behind_ne')).toBeLessThan(
+      sorted.findIndex((x) => x.id === 'ne_wall')
+    );
+    expect(sorted.findIndex((x) => x.id === 'ne_wall')).toBeLessThan(
+      sorted.findIndex((x) => x.id === 'student_in_front_ne')
+    );
+
+    // Same exact guarantee for NW walls (x = W, spanning [j, j+3])
+    const j = 20;
+    const nwItems = [
+      { id: 'student_behind_nw', depth: computePainterDepth(W - 0.45, j + 2.65, 8), isoBox: { minX: W - 0.63, maxX: W - 0.27, minY: j + 2.47, maxY: j + 2.83 } },
+      { id: 'nw_wall', depth: computePainterDepth(W, j + 1.5, -18), isWall: true, isoBox: { minX: W, maxX: W, minY: j, maxY: j + 3 } },
+      { id: 'student_in_front_nw', depth: computePainterDepth(W + 0.45, j + 0.35, 8), isoBox: { minX: W + 0.27, maxX: W + 0.63, minY: j + 0.17, maxY: j + 0.53 } },
+    ];
+    const nwSorted = sortIsometricDrawables(nwItems);
+    expect(nwSorted.findIndex((x) => x.id === 'student_behind_nw')).toBeLessThan(
+      nwSorted.findIndex((x) => x.id === 'nw_wall')
+    );
+    expect(nwSorted.findIndex((x) => x.id === 'nw_wall')).toBeLessThan(
+      nwSorted.findIndex((x) => x.id === 'student_in_front_nw')
+    );
   });
 
   it('routes students across 72x54 Grand City corridors, tracks metrics & migrates legacy saves', () => {

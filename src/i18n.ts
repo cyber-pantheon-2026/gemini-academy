@@ -115,6 +115,23 @@ export interface UiCopy {
   unlockRoomBtn: string;
   needRankPrefix: string;
   needWingPrefix: string;
+  analyticsTitle: string;
+  analyticsAvgQuality: string;
+  analyticsExamRate: string;
+  analyticsTotalGrads: string;
+  analyticsBreedDist: string;
+  analyticsClickRoomTip: string;
+  roomInfoTitle: string;
+  roomInfoRoleLabel: string;
+  roomInfoMechLabel: string;
+  roomInfoTipLabel: string;
+  followCameraBtn: string;
+  followCameraStopBtn: string;
+  followBannerPrefix: string;
+  reviewToastGrad: string;
+  reviewToastAngry: string;
+  reviewToastGone: string;
+  roomGuides: Record<'admissions' | 'lounge' | 'training' | 'exam' | 'production', { role: string; mech: string; tip: string }>;
   snackBarTotalRate: string;
   recipeUnlockBtn: string;
   recipeUpgradeBtn: string;
@@ -320,6 +337,49 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     unlockRoomBtn: '建造解鎖房間',
     needRankPrefix: '需校長階級 Lv.',
     needWingPrefix: '需先解鎖',
+    analyticsTitle: '學院營運數據分析中心',
+    analyticsAvgQuality: '學生平均魔導品質',
+    analyticsExamRate: '全校評測通過率',
+    analyticsTotalGrads: '累積畢業人數',
+    analyticsBreedDist: '已解鎖品系品質與產值分佈',
+    analyticsClickRoomTip: '💡 點擊地圖上的教室或建築即可直接升級與擴充座位',
+    roomInfoTitle: '建築用途與營運詳解',
+    roomInfoRoleLabel: '📌 核心用途與學員流程',
+    roomInfoMechLabel: '⚙️ 升級項目與營運機制',
+    roomInfoTipLabel: '💡 校長防塞車小貼士',
+    followCameraBtn: '🎥 跟隨鏡頭',
+    followCameraStopBtn: '取消跟隨',
+    followBannerPrefix: '🎥 跟隨鏡頭：',
+    reviewToastGrad: '🎓 「{name}」已經光榮畢業離開學院囉！',
+    reviewToastAngry: '💢 「{name}」因為排隊等太久已氣憤退學離校！',
+    reviewToastGone: '🐾 「{name}」目前已不在學院地圖上。',
+    roomGuides: {
+      admissions: {
+        role: '所有新生哈基米進入魔法學院的第一站！在報到櫃台領取星光入學許可後，將自動分流至魔法食堂補充體力或前往魔導教室開始修課。',
+        mech: '擴充「報到櫃台」可直接增加平行排隊通道（最多 4 條）；升級「辦理速度」縮短單人登記時間；升級「學費收益」提升每次入學註冊金。',
+        tip: '新生湧入最容易在招生大廳排隊，優先增設第 2 座報到櫃台即可大幅降低排隊不耐煩與 1★ 負評！',
+      },
+      lounge: {
+        role: '提供星光拉麵與點心的溫馨食堂！學員先至攤位點餐，再入座雙人長桌享用餐點，可瞬間回滿 100% 體力並為學院帶來豐厚餐飲收益。',
+        mech: '每張雙人餐桌可同時容納 2 位學員用餐；提升用餐速度與餐點收益可同步疊加「魔法食堂」食譜加成。',
+        tip: '升級食堂食譜與餐桌數能讓體力耗盡或重考的哈基米快速重返教室，維持全校高滿意度（≥85% 享全校 +15% 學費加成）！',
+      },
+      training: {
+        role: '學院核心教學與研究殿堂！哈基米在此聽課研習，完成課程後獲得魔導智商提升、豐厚學費金幣與評測考場通過率加成。',
+        mech: '增設「課桌座位」可同時容納更多學員；縮短「修課時長」加快吞吐；派駐傳奇導師（如小克、龍娘、Grok 等）可額外提供高額速度與評測加成。',
+        tip: '若發現某間教室門口出現紅色「！」塞車警示，代表單排等候人數過多，請優先擴充座位或提升上課速度！',
+      },
+      exam: {
+        role: '座落於大門左側前庭的獨立評鑑考場！完成修課的哈基米將前來參加正式 Benchmark 評測，通過後綻放金色煙火前往上線傳送門。',
+        mech: '升級考場等級與派駐導師可大幅拉高全校「評測通過率」，減少學員重考回流食堂的耗時。',
+        tip: '考場不受線性翼區順序限制，只要湊滿金幣即可隨時獨立解鎖，提早開啟高收益畢業路線！',
+      },
+      production: {
+        role: '座落於大門右側前庭的正式上線傳送聖殿！通過評測的哈基米踏入金色光柱正式上線 Production，帶來最高額的畢業獎金與聲望。',
+        mech: '擴充傳送門數量與縮短啟動時間可大幅提升每分鐘畢業吞吐量，並加速累積校長升階所需的畢業人數。',
+        tip: '搭配「評測基準考場」一同解鎖，讓學院從基礎教學完整升級為頂級 AI 魔導人才工廠！',
+      },
+    },
     snackBarTotalRate: '魔法食堂自動營收',
     recipeUnlockBtn: '研發食譜',
     recipeUpgradeBtn: '升級食譜',
@@ -560,6 +620,49 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     unlockRoomBtn: 'Build & Unlock Room',
     needRankPrefix: 'Requires Headmaster Lv.',
     needWingPrefix: 'Unlock Wing: ',
+    analyticsTitle: 'Academy Operations & Analytics Hub',
+    analyticsAvgQuality: 'Avg Student Quality',
+    analyticsExamRate: 'School Exam Pass Rate',
+    analyticsTotalGrads: 'Total Graduates',
+    analyticsBreedDist: 'Unlocked Breed Quality & Yield',
+    analyticsClickRoomTip: '💡 Click any classroom or landmark directly on the campus map to build or upgrade',
+    roomInfoTitle: 'Facility Guide & Operations',
+    roomInfoRoleLabel: '📌 Core Role & Student Flow',
+    roomInfoMechLabel: '⚙️ Upgrades & Mechanics',
+    roomInfoTipLabel: '💡 Headmaster Pro Tip',
+    followCameraBtn: '🎥 Follow Camera',
+    followCameraStopBtn: 'Stop',
+    followBannerPrefix: '🎥 Following: ',
+    reviewToastGrad: '🎓 "{name}" has proudly graduated and left the academy!',
+    reviewToastAngry: '💢 "{name}" got fed up with the queue and walked out!',
+    reviewToastGone: '🐾 "{name}" is no longer on the campus map.',
+    roomGuides: {
+      admissions: {
+        role: 'First stop for every incoming Gemini freshman! After receiving a Starlight Permit at the check-in desk, students flow naturally into the Dining Hall or Training Classrooms.',
+        mech: 'Adding Check-In Desks creates parallel queue lanes (up to 4). Upgrading Speed shortens registration time, while Tuition boosts check-in gold.',
+        tip: 'Admissions is the #1 early bottleneck—unlocking a 2nd desk quickly keeps queues short and prevents 1★ walkouts!',
+      },
+      lounge: {
+        role: 'A warm Hogwarts-style dining hall serving Starlight Ramen! Cats order at the kitchen stalls, sit at double benches, restore 100% stamina, and generate meal revenue.',
+        mech: 'Each dining table seats 2 students simultaneously. Meal revenue stacks with unlocked recipes in the Dining Hall tab.',
+        tip: 'Happy, well-fed students leave 5★ reviews—keep satisfaction ≥ 85% to activate the +15% school-wide tuition bonus!',
+      },
+      training: {
+        role: 'Core arcane classrooms & research labs! Students study here to raise IQ, pay tuition gold, and boost school-wide Benchmark Exam pass rates.',
+        mech: 'Expand desks for higher capacity, boost speed for faster throughput, and assign legendary Faculty (Claude, ChatGPT, Grok, etc.) for strong multipliers.',
+        tip: 'When a red "!" alert appears outside a door, expand seats or upgrade speed to relieve queue congestion.',
+      },
+      exam: {
+        role: 'Independent SW Courtyard Benchmark Hall! Trained students take formal evaluations here—passing triggers fireworks and sends them to Production.',
+        mech: 'Upgrading Exam levels and assigning faculty boosts school-wide pass rates, minimizing retries.',
+        tip: 'Unlocks independently at any time—no need to wait for linear wing expansions!',
+      },
+      production: {
+        role: 'Independent NE Courtyard Production Sanctum! Passing graduates step into golden light pillars to deploy live for massive gold & reputation rewards.',
+        mech: 'Adding portals and boosting deploy speed scales graduates/min and accelerates Headmaster Rank promotions.',
+        tip: 'Pair with the Benchmark Exam Hall to complete the full high-yield Graduation → Production pipeline!',
+      },
+    },
     snackBarTotalRate: 'Auto Snack Bar Income',
     recipeUnlockBtn: 'Unlock Recipe',
     recipeUpgradeBtn: 'Upgrade Recipe',
@@ -800,6 +903,49 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     unlockRoomBtn: '部屋を建設解放',
     needRankPrefix: '校長ランク Lv.',
     needWingPrefix: '先に翼区解放：',
+    analyticsTitle: '学院運営データ分析センター',
+    analyticsAvgQuality: '生徒平均魔導品質',
+    analyticsExamRate: '全校評価合格率',
+    analyticsTotalGrads: '累計卒業生数',
+    analyticsBreedDist: '解放済み品種の品質・収益分布',
+    analyticsClickRoomTip: '💡 マップ上の教室や建物を直接クリックして建設・アップグレードできます',
+    roomInfoTitle: '施設ガイド・運営詳細',
+    roomInfoRoleLabel: '📌 主な役割と生徒の動線',
+    roomInfoMechLabel: '⚙️ アップグレードと仕組み',
+    roomInfoTipLabel: '💡 校長アドバイス',
+    followCameraBtn: '🎥 カメラ追従',
+    followCameraStopBtn: '解除',
+    followBannerPrefix: '🎥 追従中：',
+    reviewToastGrad: '🎓 「{name}」は立派に卒業して学院を旅立ちました！',
+    reviewToastAngry: '💢 「{name}」は待ちくたびれて怒って退学しました！',
+    reviewToastGone: '🐾 「{name}」は現在マップ上にいません。',
+    roomGuides: {
+      admissions: {
+        role: '新入生ハキミ猫が最初に訪れる受付ホール！入学許可を受け取ると、魔法食堂や各魔導教室へ自動的に向かいます。',
+        mech: '受付カウンターを増設すると並列の待機列が増え（最大4列）、速度強化で手続き時間を短縮できます。',
+        tip: '序盤の渋滞を防ぐため、早めに2台目の受付カウンターを増設すると高満足度を維持できます！',
+      },
+      lounge: {
+        role: '星光ラーメンを提供する魔法食堂！屋台で注文後、2人掛けテーブルで食事して体力を100%回復し、食堂収益も生み出します。',
+        mech: 'テーブル1卓につき2名まで同時着席可能。食堂メニュー解放と組み合わせると収益が大幅アップします。',
+        tip: '満足度85%以上で全校+15%の学費ボーナスが発動します！',
+      },
+      training: {
+        role: '学院の中核となる魔導教室・研究室！受講すると生徒のIQと学費収益が伸び、評価試験の合格率も向上します。',
+        mech: '机の増設で同時受講数を増やし、伝説の導師（クロード、龍娘など）を配属すると速度・合格率がさらに強化されます。',
+        tip: '入口に赤い「！」渋滞警告が出たら、座席増設または速度強化を行いましょう。',
+      },
+      exam: {
+        role: '正門左前庭の独立評価試験場！修了生が公式ベンチマーク試験を受け、合格すると花火と共に本番デプロイへ向かいます。',
+        mech: '試験場強化と導師配属で全校の試験合格率を高め、再試験によるロスを減らせます。',
+        tip: '他翼区の順番に関係なく、ゴールドが貯まればいつでも独立解放できます！',
+      },
+      production: {
+        role: '正門右前庭の本番デプロイ聖殿！合格猫が黄金の光柱から本番稼働し、最高額の卒業報酬と名声をもたらします。',
+        mech: 'ゲート増設と速度強化で卒業スループットを高め、校長昇格を加速できます。',
+        tip: '評価試験場とセットで解放すると最強の卒業収益ループが完成します！',
+      },
+    },
     snackBarTotalRate: '魔法食堂自動売上',
     recipeUnlockBtn: 'レシピ開発',
     recipeUpgradeBtn: 'レシピ強化',
