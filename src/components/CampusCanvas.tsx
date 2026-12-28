@@ -26,6 +26,7 @@ import {
 import { sortIsometricDrawables, type IsoBox } from '../engine/isoDepthSort';
 import { allocateFifoSeat, countSeatHolders } from '../engine/queueFifo';
 import {
+  computeProductionPayout,
   formatNumber,
   getAssignedFacultyForRoom,
   getCampusPopulationCap,
@@ -1389,8 +1390,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             }
           } else if (st.stage === 'deploying') {
             st.hasWizardHat = true;
-            const iqGoldMult = getStudentIqGoldMultiplier(st.iq);
-            const prodGold = Math.round(roomStats.outputGold * vMult * 1.5 * iqGoldMult);
+            // v3.2.1 Production Portal settles strictly linearly by student final IQ!
+            const prodGold = computeProductionPayout(
+              s,
+              st.iq,
+              vMult * (st.roomId === 'ultra_gate' ? 2.0 : 1.0)
+            );
             prodCbRef.current(st.variantId, prodGold, false);
             spawnBurst(st.gx, st.gy, 'pillar', '#FDE047', 1);
             spawnBurst(st.gx, st.gy, 'star4', '#38BDF8', 10);

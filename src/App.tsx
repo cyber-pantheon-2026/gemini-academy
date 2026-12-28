@@ -49,11 +49,13 @@ import {
   GROWTH_OUTPUT,
   GROWTH_SPEED,
   MIN_OFFLINE_POPUP_SECONDS,
+  PRODUCTION_IQ_GOLD_FACTOR,
   STARTER_IQ_MAX_TIER,
   SWIFT_SHOES_MAX_LEVEL,
   applyOfflineEarnings,
   computeBulkUpgrade,
   computeOfflineEarnings,
+  computeProductionPayout,
   createInitialSave,
   ensureDailyState,
   formatDuration,
@@ -72,6 +74,7 @@ import {
   getMetricValue,
   getNextHeadmasterRank,
   getNextMilestone,
+  getProductionGlobalMultiplier,
   getRecipeRevenuePerSec,
   getRecipeUpgradeCost,
   getRelicUpgradeCostGems,
@@ -1560,17 +1563,24 @@ export default function App() {
                 <h3>{pickText(selectedDef.name, locale)}</h3>
                 <p>
                   {selectedProg.unlocked ? (
-                    <>
-                      Lv.{selectedProg.outputLevel} · ×{selectedStats.milestoneMult}
-                      {(selectedDef.kind === 'training' || selectedDef.kind === 'exam') && (
-                        <span
-                          data-testid="inspector-star-badge"
-                          style={{ marginLeft: 8, color: '#FDE047', fontWeight: 700 }}
-                        >
-                          {formatStarBadges(selectedStats.starTier)} (★{selectedStats.starTier})
-                        </span>
-                      )}
-                    </>
+                    selectedDef.kind === 'production' ? (
+                      <>
+                        {copy.prodPortalLabel} {selectedStats.seats}/{selectedStats.maxSeats} ·{' '}
+                        {selectedStats.durationSec.toFixed(1)}s
+                      </>
+                    ) : (
+                      <>
+                        Lv.{selectedProg.outputLevel} · ×{selectedStats.milestoneMult}
+                        {(selectedDef.kind === 'training' || selectedDef.kind === 'exam') && (
+                          <span
+                            data-testid="inspector-star-badge"
+                            style={{ marginLeft: 8, color: '#FDE047', fontWeight: 700 }}
+                          >
+                            {formatStarBadges(selectedStats.starTier)} (★{selectedStats.starTier})
+                          </span>
+                        )}
+                      </>
+                    )
                   ) : (
                     copy.locked
                   )}
@@ -1677,7 +1687,41 @@ export default function App() {
                 ))}
               </div>
 
-              {selectedDef.id !== 'admissions' && nextMilestone && (
+              {selectedDef.kind === 'production' && (() => {
+                const gMult = getProductionGlobalMultiplier(save);
+                const sample100 = computeProductionPayout(save, 100);
+                const sample300 = computeProductionPayout(save, 300);
+                return (
+                  <div
+                    className="milestone-box"
+                    data-testid="production-formula-card"
+                    style={{ borderColor: 'rgba(250, 204, 21, 0.45)' }}
+                  >
+                    <div className="milestone-row">
+                      <span style={{ color: '#FDE047', fontWeight: 700 }}>
+                        💰 {copy.prodFormulaTitle}
+                      </span>
+                      <strong style={{ color: '#38BDF8' }}>×{gMult.toFixed(2)}</strong>
+                    </div>
+                    <div style={{ marginTop: 4, fontSize: 11.5, color: '#e2e8f0', lineHeight: 1.45 }}>
+                      {copy.prodFormulaDesc}
+                    </div>
+                    <div
+                      style={{
+                        marginTop: 5,
+                        fontSize: 11,
+                        color: '#4ADE80',
+                        fontWeight: 600,
+                      }}
+                    >
+                      IQ × {PRODUCTION_IQ_GOLD_FACTOR} × {gMult.toFixed(2)} ⇒ IQ 100 ={' '}
+                      {formatNumber(sample100)} G · IQ 300 = {formatNumber(sample300)} G
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {selectedDef.id !== 'admissions' && selectedDef.kind !== 'production' && nextMilestone && (
                 <div className="milestone-box" data-testid="inspector-milestone-box">
                   <div className="milestone-row">
                     <span>
@@ -1724,15 +1768,17 @@ export default function App() {
                 </div>
               )}
 
-              {/* 2-Column Stat Grid tailored cleanly per room type (Admissions / Dining Hall / Classroom) */}
+              {/* 2-Column Stat Grid tailored cleanly per room type (Admissions / Production / Dining Hall / Classroom) */}
               <div className="inspector-stat-grid">
                 <div className="stat-card">
                   <span>
                     {selectedDef.id === 'admissions'
                       ? copy.admCounterLabel
-                      : selectedDef.id === 'lounge'
-                        ? copy.diningTableLabel
-                        : copy.seatsLabel}
+                      : selectedDef.kind === 'production'
+                        ? copy.prodPortalLabel
+                        : selectedDef.id === 'lounge'
+                          ? copy.diningTableLabel
+                          : copy.seatsLabel}
                   </span>
                   <strong>
                     {selectedStats.seats} / {selectedStats.maxSeats}
@@ -1742,13 +1788,15 @@ export default function App() {
                   <span>
                     {selectedDef.id === 'admissions'
                       ? copy.admSpeedLabel
-                      : selectedDef.id === 'lounge'
-                        ? copy.diningSpeedLabel
-                        : copy.speedLabel}
+                      : selectedDef.kind === 'production'
+                        ? copy.prodSpeedLabel
+                        : selectedDef.id === 'lounge'
+                          ? copy.diningSpeedLabel
+                          : copy.speedLabel}
                   </span>
                   <strong>{selectedStats.durationSec.toFixed(1)}s</strong>
                 </div>
-                {selectedDef.id !== 'admissions' && (
+                {selectedDef.id !== 'admissions' && selectedDef.kind !== 'production' && (
                   <div className="stat-card">
                     <span>
                       {selectedDef.id === 'lounge' ? copy.diningOutputLabel : copy.outputLabel}
@@ -1762,12 +1810,14 @@ export default function App() {
                     <strong>{getDiningStallCount(save)} / 4</strong>
                   </div>
                 )}
-                {selectedDef.id !== 'admissions' && selectedDef.id !== 'lounge' && (
-                  <div className="stat-card">
-                    <span>{copy.examBonusLabel}</span>
-                    <strong>+{Math.round(selectedStats.examPassContribution * 100)}%</strong>
-                  </div>
-                )}
+                {selectedDef.id !== 'admissions' &&
+                  selectedDef.id !== 'lounge' &&
+                  selectedDef.kind !== 'production' && (
+                    <div className="stat-card">
+                      <span>{copy.examBonusLabel}</span>
+                      <strong>+{Math.round(selectedStats.examPassContribution * 100)}%</strong>
+                    </div>
+                  )}
               </div>
 
               {selectedStats.assignedFaculty && (
@@ -1843,9 +1893,11 @@ export default function App() {
                             ? `${
                                 selectedDef.id === 'admissions'
                                   ? copy.upgradeCounterBtn
-                                  : selectedDef.id === 'lounge'
-                                    ? copy.diningAddTableBtn
-                                    : copy.upgradeSeatBtn
+                                  : selectedDef.kind === 'production'
+                                    ? copy.prodAddPortalBtn
+                                    : selectedDef.id === 'lounge'
+                                      ? copy.diningAddTableBtn
+                                      : copy.upgradeSeatBtn
                               } (+${seatBulk.count})`
                             : copy.maxSeatsReached}
                         </span>
@@ -1862,15 +1914,17 @@ export default function App() {
                         <span>
                           {selectedDef.id === 'admissions'
                             ? copy.admSpeedBtn
-                            : selectedDef.id === 'lounge'
-                              ? copy.diningSpeedBtn
-                              : copy.upgradeSpeedBtn}{' '}
+                            : selectedDef.kind === 'production'
+                              ? copy.prodSpeedBtn
+                              : selectedDef.id === 'lounge'
+                                ? copy.diningSpeedBtn
+                                : copy.upgradeSpeedBtn}{' '}
                           (+{spdBulk.count})
                         </span>
                         <b>{formatNumber(spdBulk.totalCost)} G</b>
                       </button>
 
-                      {selectedDef.id !== 'admissions' && (
+                      {selectedDef.id !== 'admissions' && selectedDef.kind !== 'production' && (
                         <button
                           type="button"
                           className="action-btn gold"
@@ -1888,14 +1942,16 @@ export default function App() {
                         </button>
                       )}
 
-                      {selectedDef.id !== 'admissions' && selectedDef.id !== 'lounge' && (
-                        <button
-                          type="button"
-                          className="action-btn secondary"
-                          data-testid="upgrade-exam-quality-btn"
-                          disabled={examQualityMaxed || save.gold < examBulk.totalCost}
-                          onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'examLevel')}
-                        >
+                      {selectedDef.id !== 'admissions' &&
+                        selectedDef.id !== 'lounge' &&
+                        selectedDef.kind !== 'production' && (
+                          <button
+                            type="button"
+                            className="action-btn secondary"
+                            data-testid="upgrade-exam-quality-btn"
+                            disabled={examQualityMaxed || save.gold < examBulk.totalCost}
+                            onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'examLevel')}
+                          >
                           <span>
                             {examQualityMaxed
                               ? copy.examQualityMaxed

@@ -64,6 +64,12 @@ export interface UiCopy {
   examQualityMaxed: string;
   roomPassRateLabel: string;
   campusPassRatesTitle: string;
+  prodPortalLabel: string;
+  prodSpeedLabel: string;
+  prodAddPortalBtn: string;
+  prodSpeedBtn: string;
+  prodFormulaTitle: string;
+  prodFormulaDesc: string;
   upgradeCounterBtn: string;
   admCounterLabel: string;
   admSpeedLabel: string;
@@ -292,6 +298,12 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     examQualityMaxed: '已達極限上限 (MAX Lv.10)',
     roomPassRateLabel: '本室預估通過率',
     campusPassRatesTitle: '各教室與考場即時通過率',
+    prodPortalLabel: '傳送器材 / 閘道',
+    prodSpeedLabel: '釋出部署耗時',
+    prodAddPortalBtn: '擴增傳送器材',
+    prodSpeedBtn: '加快釋出速度',
+    prodFormulaTitle: '上線結算標準公式',
+    prodFormulaDesc: '上線收益嚴格與學員最終魔導智商 (IQ) 成正比，不受產值等級或星等懲罰影響！',
     upgradeCounterBtn: '增設櫃檯',
     admCounterLabel: '報到櫃檯',
     admSpeedLabel: '報到處理速度',
@@ -420,14 +432,14 @@ export const UI_COPY: Record<Locale, UiCopy> = {
         tip: '若發現某間教室門口出現紅色「！」塞車警示，代表單排等候人數過多，請優先擴充座位或提升上課速度！',
       },
       exam: {
-        role: '座落於大門左側前庭的獨立評鑑考場！完成修課的哈基米將前來參加正式 Benchmark 評測，通過後綻放金色煙火前往上線傳送門。',
-        mech: '升級考場等級與派駐導師可大幅拉高全校「評測通過率」，減少學員重考回流食堂的耗時。',
+        role: '座落於大門左側前庭的 DogFood E2E QA 考場！完成修課的哈基米將前來參加正式 Benchmark 評測，通過後綻放金色煙火前往上線傳送門。',
+        mech: '考場本身不派駐導師，強化評測品質最高至 MAX Lv.10；面對高星課程需在各教學教室配置導師並於商城突破新生基礎智商！',
         tip: '考場不受線性翼區順序限制，只要湊滿金幣即可隨時獨立解鎖，提早開啟高收益畢業路線！',
       },
       production: {
-        role: '座落於大門右側前庭的正式上線傳送聖殿！通過評測的哈基米踏入金色光柱正式上線 Production，帶來最高額的畢業獎金與聲望。',
-        mech: '擴充傳送門數量與縮短啟動時間可大幅提升每分鐘畢業吞吐量，並加速累積校長升階所需的畢業人數。',
-        tip: '搭配「評測基準考場」一同解鎖，讓學院從基礎教學完整升級為頂級 AI 魔導人才工廠！',
+        role: '座落於大門右側前庭的正式上線傳送聖殿！通過評測的哈基米踏入金色光柱正式上線 Production，依學員最終魔導智商 (IQ) 線性結算高額畢業獎金。',
+        mech: '僅需升級「傳送器材數量」與「釋出速度」兩項！上線收益嚴格與學員最終 IQ 成正比（IQ 300 收益即為 IQ 100 的 3 倍）並吃滿全校倍率加成。',
+        tip: '搭配魔法商城的「新生入學基礎智商突破」與擴增傳送閘道，打造源源不絕的高智商畢業金幣洪流！',
       },
     },
     snackBarTotalRate: '魔法食堂自動營收',
@@ -600,6 +612,12 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     examQualityMaxed: 'MAX LIMIT (Lv.10/10)',
     roomPassRateLabel: 'Room Est. Pass Rate',
     campusPassRatesTitle: 'Live Classroom & Exam Pass Rates',
+    prodPortalLabel: 'Portal Gates',
+    prodSpeedLabel: 'Deploy Duration',
+    prodAddPortalBtn: 'Add Portal Gate',
+    prodSpeedBtn: 'Speed Up Deploy',
+    prodFormulaTitle: 'Production Payout Formula',
+    prodFormulaDesc: 'Payout scales strictly linearly with each graduate’s final IQ — zero star penalty!',
     upgradeCounterBtn: 'Add Counter',
     admCounterLabel: 'Check-in Counters',
     admSpeedLabel: 'Check-in Speed',
@@ -728,14 +746,14 @@ export const UI_COPY: Record<Locale, UiCopy> = {
         tip: 'When a red "!" alert appears outside a door, expand seats or upgrade speed to relieve queue congestion.',
       },
       exam: {
-        role: 'Independent SW Courtyard Benchmark Hall! Trained students take formal evaluations here—passing triggers fireworks and sends them to Production.',
-        mech: 'Upgrading Exam levels and assigning faculty boosts school-wide pass rates, minimizing retries.',
+        role: 'Independent SW Courtyard DogFood E2E QA Hall! Trained students take formal evaluations here—passing triggers fireworks and sends them to Production.',
+        mech: 'No faculty proctoring here; Exam Quality caps at MAX Lv.10. Assign Faculty to classrooms and evolve Freshman Base IQ in Arcane Shop to beat 4★–5★ courses!',
         tip: 'Unlocks independently at any time—no need to wait for linear wing expansions!',
       },
       production: {
-        role: 'Independent NE Courtyard Production Sanctum! Passing graduates step into golden light pillars to deploy live for massive gold & reputation rewards.',
-        mech: 'Adding portals and boosting deploy speed scales graduates/min and accelerates Headmaster Rank promotions.',
-        tip: 'Pair with the Benchmark Exam Hall to complete the full high-yield Graduation → Production pipeline!',
+        role: 'Independent NE Courtyard Production Sanctum! Passing graduates step into golden light pillars and settle gold strictly linearly by final IQ.',
+        mech: 'Only 2 clean upgrades: Portal Gates & Deploy Speed! Payout = Final IQ × 1.5 × Global Multipliers (300 IQ earns exactly 3× of 100 IQ!).',
+        tip: 'Pair with Freshman Base IQ Breakthrough in the Arcane Shop to supercharge every graduate’s payout!',
       },
     },
     snackBarTotalRate: 'Auto Snack Bar Income',
@@ -908,6 +926,12 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     examQualityMaxed: '上限到達 (MAX Lv.10)',
     roomPassRateLabel: '推定合格率',
     campusPassRatesTitle: '教室・試験場のリアルタイム合格率',
+    prodPortalLabel: '転送ゲート数',
+    prodSpeedLabel: 'デプロイ所要時間',
+    prodAddPortalBtn: '転送機材を増設',
+    prodSpeedBtn: 'リリース高速化',
+    prodFormulaTitle: '本番リリース精算公式',
+    prodFormulaDesc: 'リリース報酬は生徒の最終魔導IQに完全比例します（昇星ペナルティなし）！',
     upgradeCounterBtn: 'カウンター増設',
     admCounterLabel: '受付カウンター',
     admSpeedLabel: '受付処理速度',
@@ -1036,14 +1060,14 @@ export const UI_COPY: Record<Locale, UiCopy> = {
         tip: '入口に赤い「！」渋滞警告が出たら、座席増設または速度強化を行いましょう。',
       },
       exam: {
-        role: '正門左前庭の独立評価試験場！修了生が公式ベンチマーク試験を受け、合格すると花火と共に本番デプロイへ向かいます。',
-        mech: '試験場強化と導師配属で全校の試験合格率を高め、再試験によるロスを減らせます。',
+        role: '正門左前庭の DogFood E2E QA 試験場！修了生が公式ベンチマーク試験を受け、合格すると花火と共に本番デプロイへ向かいます。',
+        mech: '試験場には導師配属不可、品質強化は MAX Lv.10 上限です。高星コースは教室への導師配属と基礎IQ突破で攻略しましょう！',
         tip: '他翼区の順番に関係なく、ゴールドが貯まればいつでも独立解放できます！',
       },
       production: {
-        role: '正門右前庭の本番デプロイ聖殿！合格猫が黄金の光柱から本番稼働し、最高額の卒業報酬と名声をもたらします。',
-        mech: 'ゲート増設と速度強化で卒業スループットを高め、校長昇格を加速できます。',
-        tip: '評価試験場とセットで解放すると最強の卒業収益ループが完成します！',
+        role: '正門右前庭の本番デプロイ聖殿！合格猫が黄金の光柱から本番稼働し、最終魔導IQに完全比例した高額報酬を獲得します。',
+        mech: '強化は「転送機材数」と「リリース速度」の2項目のみ！報酬 = 最終IQ × 1.5 × 全校倍率（IQ 300はIQ 100のちょうど3倍！）。',
+        tip: '魔法商店の「新入生基礎IQブレイクスルー」と組み合わせると卒業収益が爆発的に伸びます！',
       },
     },
     snackBarTotalRate: '魔法食堂自動売上',

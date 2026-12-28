@@ -57,16 +57,17 @@ export function getRoomStarTier(level: number): number {
 }
 
 /**
- * v3.2 Steep Curriculum Difficulty Penalty per Star Tier:
- * 0★: 0% | 1★: -8% | 2★: -20% (-12%) | 3★: -36% (-16%) | 4★: -58% (-22%) | 5★+: -20% per extra star!
+ * v3.2.1 Steep Curriculum Difficulty Penalty per Star Tier:
+ * 0★: 0% | 1★: -15% | 2★: -32% | 3★: -52% | 4★: -72% | 5★: -92% | 6★+: -20% per extra star!
  */
 export function getStarDifficultyPenalty(stars: number): number {
   if (stars <= 0) return 0;
-  if (stars === 1) return 0.08;
-  if (stars === 2) return 0.20;
-  if (stars === 3) return 0.36;
-  if (stars === 4) return 0.58;
-  return 0.58 + (stars - 4) * 0.20;
+  if (stars === 1) return 0.15;
+  if (stars === 2) return 0.32;
+  if (stars === 3) return 0.52;
+  if (stars === 4) return 0.72;
+  if (stars === 5) return 0.92;
+  return 0.92 + (stars - 5) * 0.20;
 }
 
 export function formatStarBadges(stars: number): string {
@@ -91,10 +92,10 @@ export function getNextMilestone(level: number): {
   nextStar: number;
   nextStarPenaltyPct: number;
 } {
-  if (level < 10) return { target: 10, mult: 1.5, nextStar: 1, nextStarPenaltyPct: 8 };
-  if (level < 25) return { target: 25, mult: 2.0, nextStar: 2, nextStarPenaltyPct: 12 };
-  if (level < 50) return { target: 50, mult: 2.5, nextStar: 3, nextStarPenaltyPct: 16 };
-  if (level < 100) return { target: 100, mult: 3.0, nextStar: 4, nextStarPenaltyPct: 22 };
+  if (level < 10) return { target: 10, mult: 1.5, nextStar: 1, nextStarPenaltyPct: 15 };
+  if (level < 25) return { target: 25, mult: 2.0, nextStar: 2, nextStarPenaltyPct: 17 };
+  if (level < 50) return { target: 50, mult: 2.5, nextStar: 3, nextStarPenaltyPct: 20 };
+  if (level < 100) return { target: 100, mult: 3.0, nextStar: 4, nextStarPenaltyPct: 20 };
   const extra = Math.floor((level - 100) / 50) + 1;
   return {
     target: 100 + extra * 50,
@@ -217,6 +218,40 @@ export function getQualityGoldMultiplier(examLevel: number): number {
 /** v3.2 Student IQ gold multiplier (IQ 100 = 1.0x, IQ 225 = 1.5x, IQ 350 = 2.0x!). */
 export function getStudentIqGoldMultiplier(iq: number): number {
   return 1 + Math.max(0, (iq || 100) - 100) / 250;
+}
+
+/** v3.2.1 Production Portal linear IQ settlement factor: payout = IQ * 1.5 * globalMult * variantMult! */
+export const PRODUCTION_IQ_GOLD_FACTOR = 1.5;
+
+export function getProductionGlobalMultiplier(save: AcademySave, nowMs = Date.now()): number {
+  const relics = getRelicBonuses(save);
+  const overclockMult = isOverclockActive(save, nowMs) ? 2 : 1;
+  return (
+    relics.tuitionMult *
+    overclockMult *
+    getSatisfactionTuitionMultiplier(save.satisfactionScore ?? 82) *
+    getHeadmasterOutputMultiplier(save) *
+    getAverageVariantOutputMultiplier(save) *
+    getStarterIqTuitionMult(save.starterIqTier || 0)
+  );
+}
+
+/**
+ * v3.2.1 Production Portal linear IQ settlement:
+ * Strictly proportional to student's final IQ (2x IQ -> 2x payout, 3x IQ -> 3x payout!),
+ * independent of production.outputLevel or production.examLevel!
+ */
+export function computeProductionPayout(
+  save: AcademySave,
+  studentIq: number,
+  variantMult = 1,
+  nowMs = Date.now()
+): number {
+  const safeIq = Math.max(1, Number.isFinite(studentIq) ? studentIq : 100);
+  return Math.max(
+    1,
+    Math.round(safeIq * PRODUCTION_IQ_GOLD_FACTOR * getProductionGlobalMultiplier(save, nowMs) * variantMult)
+  );
 }
 
 // v2.7 Steep 7x per-level scaling (within 5x-10x target!) for meaningful long-term speed progression
@@ -583,10 +618,11 @@ export function getRoomStats(
   );
 
   const clampedExamLvl = Math.min(EXAM_QUALITY_MAX_LEVEL, Math.max(1, examLvl));
-  // v3.2 Quality Boost capped at MAX Lv.10 (+36% max at Lv.10); Faculty mentorship provides +10%..+55% rescue!
-  const qualityPassBonus = (clampedExamLvl - 1) * 0.04;
+  // v3.2.1 Quality Boost capped at MAX Lv.10 (+18% max at Lv.10 -> never offsets 3★-5★ alone!);
+  // Faculty mentorship provides +20%..+65% strong rescue for high-star classrooms!
+  const qualityPassBonus = (clampedExamLvl - 1) * 0.02;
   const facultyMentorshipBonus = assignedFaculty
-    ? Math.min(0.55, 0.10 + facExamBonus * 1.6)
+    ? Math.min(0.65, 0.20 + facExamBonus * 2.0)
     : 0;
   const examPassContribution = qualityPassBonus + facultyMentorshipBonus;
   const starTier = getRoomStarTier(outLvl);
@@ -802,9 +838,11 @@ export function getEconomyRates(save: AcademySave, nowMs = Date.now()): EconomyR
       )
     : Math.max(0.025, effectiveTrainRate * 0.4);
 
+  const avgGradIq = 120 + getStarterIqBonus(save.starterIqTier || 0);
+  const prodLinearPayout = computeProductionPayout(save, avgGradIq, 1, nowMs);
   const prodBonus = agiUnlocked
-    ? ultraStats.outputGold + (prodUnlocked ? prodStats.outputGold : 0)
-    : (prodUnlocked ? prodStats.outputGold : 0) + (examUnlocked ? examStats.outputGold : 16);
+    ? ultraStats.outputGold + (prodUnlocked ? prodLinearPayout : 0)
+    : (prodUnlocked ? prodLinearPayout : 0) + (examUnlocked ? examStats.outputGold : 16);
 
   const tuitionGoldPerSec = effectiveTrainRate * avgTrainGold + graduatesPerSec * prodBonus;
 

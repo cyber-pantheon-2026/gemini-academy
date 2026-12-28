@@ -5,6 +5,7 @@ import {
   GROWTH_EXAM,
   MIN_EXAM_PASS_RATE,
   computeBulkUpgrade,
+  computeProductionPayout,
   createInitialSave,
   getAssignedFacultyForRoom,
   getExamPassRate,
@@ -39,34 +40,34 @@ describe('v3.2 Strategy Mechanics — Star Difficulty Curve, Quality Cap, Facult
   it('applies steep cliff-like difficulty penalties at 1★ -> 5★+ down to 10% floor', () => {
     const save = createInitialSave(1_000_000);
 
-    // 1★ (Lv.10): 88% - 8% = 80%
+    // 1★ (Lv.10): 88% - 15% = 73%
     save.rooms.pretraining.outputLevel = 10;
     expect(getRoomStarTier(10)).toBe(1);
-    expect(getStarDifficultyPenalty(1)).toBeCloseTo(0.08, 4);
-    expect(getExamPassRate(save)).toBeCloseTo(0.80, 4);
+    expect(getStarDifficultyPenalty(1)).toBeCloseTo(0.15, 4);
+    expect(getExamPassRate(save)).toBeCloseTo(0.73, 4);
 
-    // 2★ (Lv.25): 88% - 20% = 68%
+    // 2★ (Lv.25): 88% - 32% = 56%
     save.rooms.pretraining.outputLevel = 25;
     expect(getRoomStarTier(25)).toBe(2);
-    expect(getExamPassRate(save)).toBeCloseTo(0.68, 4);
+    expect(getExamPassRate(save)).toBeCloseTo(0.56, 4);
 
-    // 3★ (Lv.50): 88% - 36% = 52%
+    // 3★ (Lv.50): 88% - 52% = 36%
     save.rooms.pretraining.outputLevel = 50;
     expect(getRoomStarTier(50)).toBe(3);
-    expect(getExamPassRate(save)).toBeCloseTo(0.52, 4);
+    expect(getExamPassRate(save)).toBeCloseTo(0.36, 4);
 
-    // 4★ (Lv.100): 88% - 58% = 30%
+    // 4★ (Lv.100): 88% - 72% = 16%
     save.rooms.pretraining.outputLevel = 100;
     expect(getRoomStarTier(100)).toBe(4);
-    expect(getExamPassRate(save)).toBeCloseTo(0.30, 4);
+    expect(getExamPassRate(save)).toBeCloseTo(0.16, 4);
 
-    // 5★ (Lv.150): 88% - 78% = 10% floor!
+    // 5★ (Lv.150): 88% - 92% -> 10% floor!
     save.rooms.pretraining.outputLevel = 150;
     expect(getRoomStarTier(150)).toBe(5);
     expect(getExamPassRate(save)).toBeCloseTo(MIN_EXAM_PASS_RATE, 4);
   });
 
-  it('enforces steep 4.8x cost & MAX Lv.10 cap on Exam Quality (+36% max, insufficient alone at 5★)', () => {
+  it('enforces steep 4.8x cost & MAX Lv.10 cap (+18% max) so 5★ + MAX quality + NO faculty stays in 10%-30% danger zone', () => {
     expect(GROWTH_EXAM).toBeGreaterThanOrEqual(4.0);
     expect(EXAM_QUALITY_MAX_LEVEL).toBe(10);
 
@@ -74,23 +75,26 @@ describe('v3.2 Strategy Mechanics — Star Difficulty Curve, Quality Cap, Facult
     const atCap = computeBulkUpgrade(100, GROWTH_EXAM, 10, '10x', 1e18, EXAM_QUALITY_MAX_LEVEL);
     expect(atCap.count).toBe(0);
 
-    // At 5★, even MAX Lv.10 quality (+36%) only brings pass rate to 46% (still hard without Faculty!)
+    // At 5★, even MAX Lv.10 quality (+18%) with NO faculty yields 88 - 92 + 18 = 14% (strictly in 10%-30%!)
     const save = createInitialSave(1_000_000);
-    save.rooms.pretraining.outputLevel = 150; // 5★ (-78%)
-    save.rooms.pretraining.examLevel = 10; // MAX (+36%)
-    expect(getExamPassRate(save)).toBeCloseTo(0.46, 4);
+    save.rooms.pretraining.outputLevel = 150; // 5★ (-92%)
+    save.rooms.pretraining.examLevel = 10; // MAX (+18%)
+    const fiveStarNoFaculty = getExamPassRate(save);
+    expect(fiveStarNoFaculty).toBeCloseTo(0.14, 4);
+    expect(fiveStarNoFaculty).toBeGreaterThanOrEqual(0.10);
+    expect(fiveStarNoFaculty).toBeLessThanOrEqual(0.30);
 
     // Benchmark Exam Hall strictly prohibits faculty assignment!
     save.rooms.exam.unlocked = true;
-    save.faculty.deepseek = 4;
+    save.faculty.deepseek = 5;
     save.facultyAssignments.deepseek = 'exam';
     expect(getAssignedFacultyForRoom(save, 'exam')).toBeNull();
 
-    // Assigning & upgrading Faculty to a teaching classroom rescues 5★ pass rate strongly!
+    // Assigning & upgrading Faculty to a teaching classroom rescues 5★ pass rate strongly (>68% campus / 79% room)!
     save.facultyAssignments.deepseek = 'pretraining';
     expect(getAssignedFacultyForRoom(save, 'pretraining')).toBe('deepseek');
-    const rescuedRate = getExamPassRate(save);
-    expect(rescuedRate).toBeGreaterThan(0.85);
+    const rescuedRoomRate = getRoomPassRate(save, 'pretraining');
+    expect(rescuedRoomRate).toBeGreaterThanOrEqual(0.75);
 
     // Quality level & Student IQ directly amplify gold earnings!
     expect(getQualityGoldMultiplier(1)).toBeCloseTo(1.0, 4);
@@ -101,9 +105,9 @@ describe('v3.2 Strategy Mechanics — Star Difficulty Curve, Quality Cap, Facult
     // Transparent pass rate breakdown matches room pass rate
     const bd = getRoomPassRateBreakdown(save, 'pretraining');
     expect(bd.basePct).toBe(88);
-    expect(bd.penaltyPct).toBe(78);
-    expect(bd.qualityPct).toBe(36);
-    expect(bd.facultyPct).toBeGreaterThan(30);
+    expect(bd.penaltyPct).toBe(92);
+    expect(bd.qualityPct).toBe(18);
+    expect(bd.facultyPct).toBeGreaterThanOrEqual(60);
   });
 
   it('retakes up to 2 times while stamina holds, then yields seat to rest (prevents permanent lock)', () => {
@@ -152,5 +156,23 @@ describe('v3.2 Strategy Mechanics — Star Difficulty Curve, Quality Cap, Facult
 
     expect(upgradedPass).toBeCloseTo(basePass + 0.10, 4);
     expect(upgradedOutput).toBeGreaterThan(baseOutput * 1.35);
+  });
+
+  it('settles Production Portal gold strictly linearly by student final IQ (2x IQ = 2x payout, 3x IQ = 3x payout)', () => {
+    const save = createInitialSave(1_000_000);
+    save.rooms.production.unlocked = true;
+
+    const p100 = computeProductionPayout(save, 100);
+    const p200 = computeProductionPayout(save, 200);
+    const p300 = computeProductionPayout(save, 300);
+
+    expect(p200).toBe(p100 * 2);
+    expect(p300).toBe(p100 * 3);
+
+    // Changing production.outputLevel or examLevel MUST NOT alter the linear IQ payout!
+    save.rooms.production.outputLevel = 99;
+    save.rooms.production.examLevel = 10;
+    expect(computeProductionPayout(save, 100)).toBe(p100);
+    expect(computeProductionPayout(save, 300)).toBe(p300);
   });
 });
