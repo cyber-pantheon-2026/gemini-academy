@@ -17,7 +17,14 @@ import {
   isWalkableTile,
   vectorToDir8,
 } from '../engine/gridPathfinding';
+import {
+  computeTargetLighting,
+  rgbToCss,
+  stepVisualLighting,
+  type VisualLightingState,
+} from '../engine/daylightLighting';
 import { sortIsometricDrawables, type IsoBox } from '../engine/isoDepthSort';
+import { allocateFifoSeat, countSeatHolders } from '../engine/queueFifo';
 import {
   formatNumber,
   getAssignedFacultyForRoom,
@@ -320,6 +327,9 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   const localeRef = useRef(locale);
   const daylightRef = useRef(daylight);
   const minuteOfDayRef = useRef(minuteOfDay);
+  const visualLightingRef = useRef<VisualLightingState>(
+    computeTargetLighting(minuteOfDay, save.timeMode === 'auto' ? null : save.timeMode)
+  );
   const debugOverlaysRef = useRef<DebugOverlayFlags | undefined>(debugOverlays);
   const selectedRef = useRef(selectedRoomId);
   const hoveredRoomRef = useRef<RoomId | null>(null);
@@ -594,7 +604,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       return best.id;
     };
 
-    const routeStudentToRoom = (st: StudentAgent, roomId: RoomId, s: AcademySave) => {
+    const routeStudentToRoom = (
+      st: StudentAgent,
+      roomId: RoomId,
+      s: AcademySave,
+      fromQueueHead = false
+    ) => {
       const room = ROOM_MAP[roomId];
       const stats = getRoomStats(s, roomId);
       // v2.6 Arcane Dining Hall: EACH dining table seats 2 Gemini cats (left & right bench)!
@@ -602,28 +617,9 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       const maxSlots = Math.min(stats.seats, room.seatSlots.length);
       const cap = isDoubleBench ? maxSlots * 2 : maxSlots;
 
-      // Strictly pick an UNOCCUPIED seat index (0..cap-1) so two students NEVER stack on the same spot!
-      const taken = new Set(
-        studentsRef.current
-          .filter(
-            (o) =>
-              o.id !== st.id &&
-              o.roomId === roomId &&
-              (o.stage === 'training' ||
-                o.stage === 'examining' ||
-                o.stage === 'resting' ||
-                o.stage === 'deploying' ||
-                o.stage === 'walking')
-          )
-          .map((o) => o.seatIndex)
-      );
-      let freeIdx = -1;
-      for (let i = 0; i < cap; i++) {
-        if (!taken.has(i)) {
-          freeIdx = i;
-          break;
-        }
-      }
+      // v3.1.1 Strict FIFO Seat Allocator: blocks newcomers from jumping ahead of waiting queue peers
+      // and guarantees walking + active seat occupancy match 1:1 with zero deadlocks!
+      const freeIdx = allocateFifoSeat(studentsRef.current, st.id, roomId, cap, fromQueueHead);
 
       st.roomId = roomId;
       st.progress = 0;
@@ -691,14 +687,19 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       activeSeats = 1
     ): { gx: number; gy: number; faceDir: StudentAgent['dir'] } => {
       if (room.kind === 'admissions') {
-        // Exact 4 parallel SW-extending queue lanes matching each active NE-wall check-in counter!
+        // v3.1.1 Tightened SW-extending queue lanes strictly inside Admissions Hall (never clips SW wall/pillar!)
         const laneCount = Math.max(1, Math.min(activeSeats, room.seatSlots.length));
         const lane = queueIndex % laneCount;
         const depthIdx = Math.floor(queueIndex / laneCount);
-        const counter = room.seatSlots[lane];
+        const maxDepthPerLane = 4;
+        const wrapShift = Math.floor(depthIdx / maxDepthPerLane);
+        const rowInLane = depthIdx % maxDepthPerLane;
+        const counterIdx = (lane + wrapShift) % room.seatSlots.length;
+        const counter = room.seatSlots[counterIdx];
+        const maxY = room.rect.y2 - 0.45;
         return {
-          gx: counter.gx,
-          gy: counter.gy + 1.8 + depthIdx * 1.05,
+          gx: Math.min(room.rect.x2 - 0.75, counter.gx + (wrapShift >= room.seatSlots.length ? 0.9 : 0)),
+          gy: Math.min(maxY, counter.gy + 1.45 + rowInLane * 0.85),
           faceDir: 'NE',
         };
       }
@@ -868,7 +869,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       const cam = camRef.current;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
-      const sky = SKY_BACKDROPS[daylightRef.current];
+      const lockedPhase = s.timeMode === 'auto' ? null : s.timeMode;
+      const targetLighting = computeTargetLighting(minuteOfDayRef.current, lockedPhase);
+      visualLightingRef.current = stepVisualLighting(visualLightingRef.current, targetLighting, dt, 2.0);
+      const visLight = visualLightingRef.current;
       const relics = getRelicBonuses(s);
       const overclock = isOverclockActive(s) ? 1.5 : 1;
 
@@ -972,31 +976,42 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
 
           if (st.stage === 'leaving') continue;
 
-          const room = ROOM_MAP[st.roomId];
-          const baseSeats = getRoomStats(s, st.roomId).seats;
-          const cap = room.id === 'lounge' ? baseSeats * 2 : baseSeats;
-          const currentActive = activeInRoom[st.roomId] || 0;
-          if (currentActive < cap) {
-            activeInRoom[st.roomId] = currentActive + 1;
+          if (st.benchId) {
+            const bench = CAMPUS_BENCH_SPOTS.find((b) => b.id === st.benchId);
+            st.stage = 'resting';
             st.progress = 0;
             st.waitSec = 0;
             st.queueSlotIndex = undefined;
-            if (st.benchId) {
-              const bench = CAMPUS_BENCH_SPOTS.find((b) => b.id === st.benchId);
-              st.stage = 'resting';
-              st.progress = 0;
-              st.durationSec = 4.8;
-              if (bench) st.dir = bench.faceDir;
-            } else {
-              st.durationSec = getRoomStats(s, st.roomId).durationSec;
-              if (room.kind === 'exam') st.stage = 'examining';
-              else if (room.kind === 'lounge') st.stage = 'resting';
-              else if (room.kind === 'production') st.stage = 'deploying';
-              else st.stage = 'training';
-            }
+            st.durationSec = 4.8;
+            if (bench) st.dir = bench.faceDir;
+            nextStudents.push(st);
+            continue;
+          }
+
+          const room = ROOM_MAP[st.roomId];
+          const baseSeats = getRoomStats(s, st.roomId).seats;
+          const cap = room.id === 'lounge' ? baseSeats * 2 : baseSeats;
+
+          // v3.1.1 A walking student who already holds a reserved seatIndex >= 0 enters immediately!
+          let assignedSeat = st.seatIndex;
+          if (assignedSeat < 0) {
+            assignedSeat = allocateFifoSeat(studentsRef.current, st.id, st.roomId, cap, false);
+          }
+
+          if (assignedSeat >= 0) {
+            st.seatIndex = assignedSeat;
+            st.progress = 0;
+            st.waitSec = 0;
+            st.queueSlotIndex = undefined;
+            st.durationSec = getRoomStats(s, st.roomId).durationSec;
+            if (room.kind === 'exam') st.stage = 'examining';
+            else if (room.kind === 'lounge') st.stage = 'resting';
+            else if (room.kind === 'production') st.stage = 'deploying';
+            else st.stage = 'training';
           } else {
             const qIdx = queuedInRoom[st.roomId] || 0;
             queuedInRoom[st.roomId] = qIdx + 1;
+            st.seatIndex = -1;
             st.stage = 'queuing';
             st.waitSec = 0;
             st.queueSlotIndex = qIdx;
@@ -1009,17 +1024,16 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           const room = ROOM_MAP[st.roomId];
           const baseSeats = getRoomStats(s, st.roomId).seats;
           const cap = room.id === 'lounge' ? baseSeats * 2 : baseSeats;
-          const currentActive = activeInRoom[st.roomId] || 0;
+          const seatOccupied = countSeatHolders(studentsRef.current, st.roomId);
           const qPeers = studentsRef.current.filter((o) => o.stage === 'queuing' && o.roomId === st.roomId);
           const mySlotIdx = Math.max(0, qPeers.findIndex((o) => o.id === st.id));
           st.queueSlotIndex = mySlotIdx;
           const slot = getRoomQueueSlot(room, mySlotIdx, baseSeats);
 
-          if (currentActive < cap && mySlotIdx === 0) {
-            activeInRoom[st.roomId] = currentActive + 1;
+          if (seatOccupied < cap && mySlotIdx === 0) {
             st.waitSec = 0;
             st.queueSlotIndex = undefined;
-            routeStudentToRoom(st, st.roomId, s);
+            routeStudentToRoom(st, st.roomId, s, true);
             nextStudents.push(st);
             continue;
           }
@@ -1378,8 +1392,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
 
       // ── RENDER 72x54 GRAND MEDIEVAL CITY WITH VIEWPORT FRUSTUM CULLING & PAINTER SORT ──
       const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-      skyGrad.addColorStop(0, sky.top);
-      skyGrad.addColorStop(1, sky.bottom);
+      skyGrad.addColorStop(0, rgbToCss(visLight.skyTop));
+      skyGrad.addColorStop(1, rgbToCss(visLight.skyBottom));
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, width, height);
 
@@ -1394,11 +1408,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         ix >= viewMinX - pad && ix <= viewMaxX + pad && iy >= viewMinY - pad && iy <= viewMaxY + pad;
 
       // 1. ULTRA-FAST OFFSCREEN BAKED TERRAIN CHUNKS (<= 12 drawImage calls even at 0.22x full zoom -> 60 FPS!)
-      const terrainKey = `${daylightRef.current}|${s.unlockedWings.join(',')}|${Object.values(s.rooms)
+      // Keep base terrain baked cleanly at crisp daylight palette so smooth post-processing handles 100% of Day/Night fades without 1-frame snap!
+      const terrainKey = `${s.unlockedWings.join(',')}|${Object.values(s.rooms)
         .map((r) => (r.unlocked ? '1' : '0'))
         .join('')}|${tileVersion}`;
       if (terrainKey !== cachedTerrainKey || cachedChunks.length === 0) {
-        bakeTerrainChunks(s, daylightRef.current);
+        bakeTerrainChunks(s, 'day');
         cachedTerrainKey = terrainKey;
       }
 
@@ -1789,8 +1804,22 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             const segMidGx = gxStart + span / 2;
             const segIdx = Math.floor((gxStart - wallX0) / SEG);
             const midSegIdx = Math.floor(totalX / (SEG * 2));
-            const img =
-              isActive && segIdx === midSegIdx && wallPaintNE
+            const isClassroomWall = room.kind === 'training' || room.kind === 'exam';
+            // v3.1.1 In classrooms, shift the starry wall painting to the upper-left blank brick segment (segIdx === 0, left of Bulletin Board)
+            // and keep clean stone brick directly behind the Bulletin Board & Blackboard so nothing crowds or overlaps!
+            const nearBoardOrBulletin =
+              isClassroomWall &&
+              (Math.abs(segMidGx - (room.lectern.gx + 0.2)) < 1.85 ||
+                Math.abs(segMidGx - (room.lectern.gx - 2.05)) < 1.35);
+            const img = isClassroomWall
+              ? isActive && segIdx === 0 && span >= SEG * 0.85 && wallPaintNE
+                ? wallPaintNE
+                : nearBoardOrBulletin
+                  ? wallStoneNE
+                  : isActive && segIdx >= 2 && segIdx % 2 === 1 && wallWinNE
+                    ? wallWinNE
+                    : wallStoneNE
+              : isActive && segIdx === midSegIdx && wallPaintNE
                 ? wallPaintNE
                 : isActive && segIdx % 2 === 1 && wallWinNE
                   ? wallWinNE
@@ -2044,16 +2073,24 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               }
             }
             if (bulletinImg) {
-              const bulP = gridToIso((room.rect.x1 + room.rect.x2) / 2, room.rect.y1 - 0.12);
+              // v3.1.1 Unified compact wall-mounted bulletin board (36px, lifted cleanly between cornice & baseboard!)
+              const bulP = gridToIso((room.rect.x1 + room.rect.x2) / 2, room.rect.y1 - 0.5);
               if (isIsoVisible(bulP.x, bulP.y, 90)) {
                 drawables.push({
-                  depth: computePainterDepth((room.rect.x1 + room.rect.x2) / 2, room.rect.y1 - 0.12, 115),
+                  depth: computePainterDepth((room.rect.x1 + room.rect.x2) / 2, room.rect.y1 - 0.5, -10),
                   wallOverlay: true,
-                  isoBox: { minX: room.rect.x1 + 4, maxX: room.rect.x1 + 6, minY: room.rect.y1 - 0.5, maxY: room.rect.y1 - 0.12 },
+                  isoBox: {
+                    minX: (room.rect.x1 + room.rect.x2) / 2 - 0.75,
+                    maxX: (room.rect.x1 + room.rect.x2) / 2 + 0.75,
+                    minY: room.rect.y1 - 0.48,
+                    maxY: room.rect.y1 - 0.45,
+                    minZ: 0.4,
+                    maxZ: 1.25,
+                  },
                   draw: () => {
-                    const bw = 54;
-                    const bh = bulletinImg.naturalWidth > 0 ? bw * (bulletinImg.naturalHeight / bulletinImg.naturalWidth) : 54;
-                    ctx.drawImage(bulletinImg, bulP.x - bw / 2, bulP.y - bh + 2, bw, bh);
+                    const bw = 36;
+                    const bh = bulletinImg.naturalWidth > 0 ? bw * (bulletinImg.naturalHeight / bulletinImg.naturalWidth) : 36;
+                    ctx.drawImage(bulletinImg, bulP.x - bw / 2, bulP.y - bh * 0.96, bw, bh);
                   },
                 });
               }
@@ -2145,24 +2182,24 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               }
             }
             if (bulletinImg) {
-              // Anchor strictly on the NE wall line (y = y1 - 0.5) at 0.75x scale so bottom never drops onto the wood floor!
+              // v3.1.1 Unified compact wall-mounted bulletin board (36px, lifted cleanly between cornice & baseboard!)
               const bulP = gridToIso(room.lectern.gx - 2.05, room.rect.y1 - 0.5);
               if (isIsoVisible(bulP.x, bulP.y, 90)) {
                 drawables.push({
                   depth: computePainterDepth(room.lectern.gx - 2.05, room.rect.y1 - 0.5, -10),
                   wallOverlay: true,
                   isoBox: {
-                    minX: room.lectern.gx - 2.9,
-                    maxX: room.lectern.gx - 1.2,
+                    minX: room.lectern.gx - 2.8,
+                    maxX: room.lectern.gx - 1.3,
                     minY: room.rect.y1 - 0.48,
                     maxY: room.rect.y1 - 0.45,
-                    minZ: 0.35,
+                    minZ: 0.4,
                     maxZ: 1.25,
                   },
                   draw: () => {
-                    const bw = 42;
-                    const bh = bulletinImg.naturalWidth > 0 ? bw * (bulletinImg.naturalHeight / bulletinImg.naturalWidth) : 42;
-                    ctx.drawImage(bulletinImg, bulP.x - bw / 2, bulP.y - bh * 0.78, bw, bh);
+                    const bw = 36;
+                    const bh = bulletinImg.naturalWidth > 0 ? bw * (bulletinImg.naturalHeight / bulletinImg.naturalWidth) : 36;
+                    ctx.drawImage(bulletinImg, bulP.x - bw / 2, bulP.y - bh * 0.96, bw, bh);
                   },
                 });
               }
@@ -3022,64 +3059,44 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
 
       ctx.restore();
 
-      // 5. v2.9 CONTINUOUS SMOOTH DAY/NIGHT POST-PROCESSING COLOR GRADING & VIGNETTE (<0.2ms, 60 FPS!)
-      const dlNow = daylightRef.current;
-      const mDay = minuteOfDayRef.current;
-      // Smooth 0..1 weights for dawn (05:00-08:00), dusk (16:30-20:00), and night (19:30-05:30)
-      let dawnW = 0;
-      let duskW = 0;
-      let nightW = 0;
-      if (mDay >= 300 && mDay < 480) {
-        dawnW = Math.sin(((mDay - 300) / 180) * Math.PI);
-        if (mDay < 360) nightW = (360 - mDay) / 60;
-      } else if (mDay >= 990 && mDay < 1200) {
-        duskW = Math.sin(((mDay - 990) / 210) * Math.PI);
-        if (mDay > 1140) nightW = (mDay - 1140) / 60;
-      } else if (mDay >= 1200 || mDay < 300) {
-        nightW = 1;
-      }
-      if (dlNow === 'dawn') dawnW = Math.max(dawnW, 0.72);
-      if (dlNow === 'dusk') duskW = Math.max(duskW, 0.85);
-      if (dlNow === 'night') nightW = Math.max(nightW, 0.96);
-
-      if (dawnW > 0.02 || duskW > 0.02 || nightW > 0.02) {
+      // 5. v3.1.1 SILKY SMOOTH EXPONENTIAL DAY/NIGHT POST-PROCESSING COLOR GRADING & VIGNETTE (<0.2ms, 60 FPS!)
+      if (visLight.dawnAlpha > 0.005 || visLight.duskAlpha > 0.005 || visLight.nightAlpha > 0.005 || visLight.vignetteAlpha > 0.005) {
         ctx.save();
-        if (dawnW > 0.02) {
-          ctx.fillStyle = `rgba(255, 168, 128, ${(0.15 * dawnW).toFixed(3)})`;
+        if (visLight.dawnAlpha > 0.005) {
+          ctx.fillStyle = `rgba(255, 168, 128, ${visLight.dawnAlpha.toFixed(3)})`;
           ctx.fillRect(0, 0, width, height);
         }
-        if (duskW > 0.02) {
-          ctx.fillStyle = `rgba(255, 128, 58, ${(0.25 * duskW).toFixed(3)})`;
+        if (visLight.duskAlpha > 0.005) {
+          ctx.fillStyle = `rgba(255, 128, 58, ${visLight.duskAlpha.toFixed(3)})`;
           ctx.fillRect(0, 0, width, height);
         }
-        if (nightW > 0.02) {
-          ctx.fillStyle = `rgba(12, 20, 62, ${(0.46 * nightW).toFixed(3)})`;
+        if (visLight.nightAlpha > 0.005) {
+          ctx.fillStyle = `rgba(12, 20, 62, ${visLight.nightAlpha.toFixed(3)})`;
           ctx.fillRect(0, 0, width, height);
         }
-        const vigAlpha = Math.min(0.58, dawnW * 0.22 + duskW * 0.44 + nightW * 0.56);
-        const vig = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.48,
-          Math.min(width, height) * 0.24,
-          width * 0.5,
-          height * 0.5,
-          Math.max(width, height) * 0.76
-        );
-        vig.addColorStop(0, 'rgba(10, 14, 42, 0)');
-        vig.addColorStop(
-          1,
-          nightW > duskW
-            ? `rgba(5, 8, 28, ${vigAlpha.toFixed(3)})`
-            : `rgba(58, 18, 66, ${vigAlpha.toFixed(3)})`
-        );
-        ctx.fillStyle = vig;
-        ctx.fillRect(0, 0, width, height);
+        if (visLight.vignetteAlpha > 0.005) {
+          const vigR = Math.round(58 + (5 - 58) * visLight.vignetteNightMix);
+          const vigG = Math.round(18 + (8 - 18) * visLight.vignetteNightMix);
+          const vigB = Math.round(66 + (28 - 66) * visLight.vignetteNightMix);
+          const vig = ctx.createRadialGradient(
+            width * 0.5,
+            height * 0.48,
+            Math.min(width, height) * 0.24,
+            width * 0.5,
+            height * 0.5,
+            Math.max(width, height) * 0.76
+          );
+          vig.addColorStop(0, 'rgba(10, 14, 42, 0)');
+          vig.addColorStop(1, `rgba(${vigR}, ${vigG}, ${vigB}, ${visLight.vignetteAlpha.toFixed(3)})`);
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, width, height);
+        }
         ctx.restore();
       }
 
-      // 5b. v2.9 CONTINUOUS ADDITIVE DYNAMIC POINT LIGHTS ON TOP OF DUSK/NIGHT GRADING (<0.2ms, Hogwarts Starlit Glow!)
-      const lightBoost = Math.min(0.72, duskW * 0.36 + nightW * 0.68);
-      if (lightBoost > 0.04 && WARM_GLOW_SPRITE && STAR_GLOW_SPRITE) {
+      // 5b. v3.1.1 CONTINUOUS SMOOTH ADDITIVE DYNAMIC POINT LIGHTS ON TOP OF DUSK/NIGHT GRADING (<0.2ms, Hogwarts Starlit Glow!)
+      const lightBoost = visLight.lightBoost;
+      if (lightBoost > 0.01 && WARM_GLOW_SPRITE && STAR_GLOW_SPRITE) {
         const flicker = 0.94 + Math.sin(nowSec * 3.2) * 0.06;
         ctx.save();
         ctx.translate(width / 2, height / 2);
