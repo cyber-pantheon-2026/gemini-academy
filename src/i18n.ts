@@ -114,6 +114,7 @@ export interface UiCopy {
   maxSeatsReached: string;
   unlockRoomBtn: string;
   needRankPrefix: string;
+  needWingPrefix: string;
   snackBarTotalRate: string;
   recipeUnlockBtn: string;
   recipeUpgradeBtn: string;
@@ -318,6 +319,7 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     maxSeatsReached: '座位器材已滿編',
     unlockRoomBtn: '建造解鎖房間',
     needRankPrefix: '需校長階級 Lv.',
+    needWingPrefix: '需先解鎖',
     snackBarTotalRate: '魔法食堂自動營收',
     recipeUnlockBtn: '研發食譜',
     recipeUpgradeBtn: '升級食譜',
@@ -557,6 +559,7 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     maxSeatsReached: 'Max Stations Built',
     unlockRoomBtn: 'Build & Unlock Room',
     needRankPrefix: 'Requires Headmaster Lv.',
+    needWingPrefix: 'Unlock Wing: ',
     snackBarTotalRate: 'Auto Snack Bar Income',
     recipeUnlockBtn: 'Unlock Recipe',
     recipeUpgradeBtn: 'Upgrade Recipe',
@@ -796,6 +799,7 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     maxSeatsReached: '座席・機材MAX',
     unlockRoomBtn: '部屋を建設解放',
     needRankPrefix: '校長ランク Lv.',
+    needWingPrefix: '先に翼区解放：',
     snackBarTotalRate: '魔法食堂自動売上',
     recipeUnlockBtn: 'レシピ開発',
     recipeUpgradeBtn: 'レシピ強化',

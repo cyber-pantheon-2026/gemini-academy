@@ -100,6 +100,7 @@ import type {
   BoostId,
   BuyMode,
   CatVariantId,
+  DaylightPhase,
   FacultyId,
   InspectedCharacter,
   Locale,
@@ -148,6 +149,8 @@ export default function App() {
   const [storyIdx, setStoryIdx] = useState(0);
   const [storyChars, setStoryChars] = useState(0);
   const [nowDate, setNowDate] = useState(() => new Date());
+  // v2.9 Auto 12-Real-Minute = 24-Game-Hour Day/Night Clock (1 real sec = 2 game mins; starts Day 1 08:00!)
+  const [gameMinutes, setGameMinutes] = useState(8 * 60);
   const [toast, setToast] = useState<string | null>(null);
 
   // Music Player Modal state
@@ -167,10 +170,20 @@ export default function App() {
 
   const locale = save.locale;
   const copy = UI_COPY[locale];
-  const daylight = useMemo(
-    () => resolveDaylightPhase(nowDate, save.timeMode),
-    [nowDate, save.timeMode]
-  );
+  const gameDay = Math.floor(gameMinutes / 1440) + 1;
+  const minuteOfDay = ((gameMinutes % 1440) + 1440) % 1440;
+  const gameClockText = useMemo(() => {
+    const hh = String(Math.floor(minuteOfDay / 60)).padStart(2, '0');
+    const mm = String(Math.floor(minuteOfDay % 60)).padStart(2, '0');
+    return `Day ${gameDay} · ${hh}:${mm}`;
+  }, [gameDay, minuteOfDay]);
+  const daylight = useMemo<DaylightPhase>(() => {
+    if (save.timeMode !== 'auto') return save.timeMode;
+    if (minuteOfDay >= 300 && minuteOfDay < 480) return 'dawn';
+    if (minuteOfDay >= 480 && minuteOfDay < 1020) return 'day';
+    if (minuteOfDay >= 1020 && minuteOfDay < 1200) return 'dusk';
+    return 'night';
+  }, [minuteOfDay, save.timeMode]);
   const rates = useMemo(() => getEconomyRates(save), [save]);
   const nextRank = useMemo(() => getNextHeadmasterRank(save), [save]);
   const currentRankDef = useMemo(
@@ -207,6 +220,14 @@ export default function App() {
       window.removeEventListener('pointerdown', unlockAutoplay);
       window.removeEventListener('keydown', unlockAutoplay);
     };
+  }, []);
+
+  // Advance 12-min/day smooth auto-clock (1 game minute every 500ms = 2 game mins/real sec!)
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setGameMinutes((m) => m + 1);
+    }, 500);
+    return () => window.clearInterval(timer);
   }, []);
 
   // Sync audio settings into engine
@@ -407,8 +428,9 @@ export default function App() {
     setSave((prev) => {
       const nextRooms = { ...prev.rooms };
       // Auto-open starter rooms inside newly expanded wing (exam + production for north, physics for east)
+      const firstWingRoom = ROOMS.find((r) => r.wingId === wingId);
       for (const r of ROOMS) {
-        if (r.wingId === wingId && r.unlockCostGold === 0) {
+        if (r.wingId === wingId && (r.unlockCostGold === 0 || r.id === firstWingRoom?.id)) {
           nextRooms[r.id] = { unlocked: true, outputLevel: 1, seatLevel: 1, speedLevel: 1, examLevel: 1 };
         }
       }
@@ -507,6 +529,7 @@ export default function App() {
   // Room unlock & exponential bulk upgrades
   const handleUnlockRoom = (id: RoomId) => {
     const def = ROOM_MAP[id];
+    if (!save.unlockedWings.includes(def.wingId)) return;
     if (save.headmasterRank < def.unlockRank || save.gold < def.unlockCostGold) return;
     academyAudio.playUpgrade();
     setSave((prev) => ({
@@ -836,8 +859,17 @@ export default function App() {
 
   const cycleTimeMode = () => {
     academyAudio.playClick();
-    const idx = TIME_MODES.indexOf(save.timeMode);
-    setSave((p) => ({ ...p, timeMode: TIME_MODES[(idx + 1) % TIME_MODES.length] }));
+    // Jump smoothly to the next day/night phase while keeping the 12-min auto-cycle ticking!
+    const nextHour =
+      daylight === 'dawn' ? 11 : daylight === 'day' ? 18 : daylight === 'dusk' ? 22 : 6;
+    setGameMinutes((m) => {
+      const dayBase = Math.floor(m / 1440) * 1440;
+      const target = dayBase + nextHour * 60;
+      return target <= m ? target + 1440 : target;
+    });
+    if (save.timeMode !== 'auto') {
+      setSave((p) => ({ ...p, timeMode: 'auto' }));
+    }
   };
 
   const tracks = academyAudio.getTracks();
@@ -888,6 +920,7 @@ export default function App() {
         save={save}
         locale={locale}
         daylight={daylight}
+        minuteOfDay={minuteOfDay}
         selectedRoomId={selectedRoom}
         petPulse={petPulse}
         surgeSeq={surgeSeq}
@@ -972,10 +1005,10 @@ export default function App() {
             title={copy.timeAuto}
           >
             {timeIcon}
-            <span className="hide-mobile">
+            <span className="hide-mobile" data-testid="game-clock-label">
               {save.timeMode === 'auto'
-                ? `${nowDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ${copy.timePhases[daylight]}`
-                : copy.timePhases[daylight]}
+                ? `${gameClockText} ${copy.timePhases[daylight]}`
+                : `${gameClockText} · ${copy.timePhases[daylight]}`}
             </span>
           </button>
 
@@ -1803,6 +1836,8 @@ export default function App() {
                       save.buyMode,
                       save.gold
                     );
+                    const wingUnlocked = save.unlockedWings.includes(room.wingId);
+                    const wingDef = WING_MAP[room.wingId];
                     return (
                       <div key={room.id} className={`mgmt-card ${prog.unlocked ? '' : 'is-locked'}`}>
                         <div className="mgmt-card-top">
@@ -1814,7 +1849,9 @@ export default function App() {
                             <small>
                               {prog.unlocked
                                 ? `Lv.${prog.outputLevel} · ${st.seats}/${st.maxSeats} · ${formatNumber(st.outputGold)}G`
-                                : `${copy.needRankPrefix}${room.unlockRank}`}
+                                : !wingUnlocked
+                                  ? `🔒 ${copy.needWingPrefix}「${pickText(wingDef.name, locale)}」`
+                                  : `${copy.needRankPrefix}${room.unlockRank}`}
                             </small>
                           </div>
                         </div>
@@ -1826,6 +1863,15 @@ export default function App() {
                             onClick={() => handleBulkUpgradeRoom(room.id, 'outputLevel')}
                           >
                             {copy.upgradeOutputBtn} +{outBulk.count} ({formatNumber(outBulk.totalCost)}G)
+                          </button>
+                        ) : !wingUnlocked ? (
+                          <button
+                            type="button"
+                            className="action-btn compact"
+                            disabled
+                            data-testid={`locked-wing-room-${room.id}`}
+                          >
+                            🔒 {copy.needWingPrefix}「{pickText(wingDef.name, locale)}」
                           </button>
                         ) : (
                           <button

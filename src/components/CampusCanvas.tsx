@@ -91,6 +91,7 @@ interface CampusCanvasProps {
   save: AcademySave;
   locale: Locale;
   daylight: DaylightPhase;
+  minuteOfDay?: number;
   selectedRoomId: RoomId | null;
   petPulse: { studentId: number; seq: number } | null;
   surgeSeq: number;
@@ -260,6 +261,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   save,
   locale,
   daylight,
+  minuteOfDay = 480,
   selectedRoomId,
   petPulse,
   surgeSeq,
@@ -281,6 +283,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   const saveRef = useRef(save);
   const localeRef = useRef(locale);
   const daylightRef = useRef(daylight);
+  const minuteOfDayRef = useRef(minuteOfDay);
   const selectedRef = useRef(selectedRoomId);
   const hoveredRoomRef = useRef<RoomId | null>(null);
   const trainCbRef = useRef(onTrainingComplete);
@@ -295,6 +298,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   saveRef.current = save;
   localeRef.current = locale;
   daylightRef.current = daylight;
+  minuteOfDayRef.current = minuteOfDay;
   selectedRef.current = selectedRoomId;
   trainCbRef.current = onTrainingComplete;
   examCbRef.current = onExamResult;
@@ -952,8 +956,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               st.gy = slot.gy;
               st.dir = slot.faceDir;
               st.waitSec = (st.waitSec || 0) + dt;
-              // v2.8 Impatience 100% (>= 18s waiting) -> Angry Walkout + 1-Star Negative Review!
-              if (st.waitSec >= 18) {
+              // v2.9 Slow Impatience with 7s Grace Period (65s total queuing -> ~3.6x more patient!)
+              if (st.waitSec >= 65) {
                 spawnBurst(st.gx, st.gy, 'bolt', '#EF4444', 6);
                 addPopup(st.gx, st.gy - 0.8, '💢 1★', '#FB7185');
                 if (reviewCbRef.current) {
@@ -1579,8 +1583,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
-        // v2.6 Front Corridor Wall + Real Doorway for ALL non-admissions classrooms that have a south corridor door
-        if (room.kind !== 'admissions' && room.door.gy > room.rect.y2) {
+        // v2.9 Front Corridor Wall (South edge y = y2 + 0.5) for ALL non-admissions rooms (closes Dining Hall & Exam Hall!)
+        if (room.kind !== 'admissions') {
           const frontWallY = room.rect.y2 + 0.5;
           for (const [runA, runB] of subtractIntervals(wallX0, wallX0 + totalX, getPlazaXCutsAtY(frontWallY))) {
             for (let gxStart = runA; gxStart < runB - 0.01; gxStart += SEG) {
@@ -1589,7 +1593,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
 
               const segMidGx = gxStart + span / 2;
-              const isDoorSeg = Math.abs(room.door.gx - segMidGx) <= 1.55;
+              const isDoorSeg = room.door.gy > room.rect.y2 && Math.abs(room.door.gx - segMidGx) <= 1.55;
               const img = isDoorSeg
                 ? (isDoorOpenNow ? wallDoorOpenNE : wallDoorNE) ?? wallStoneNE
                 : wallStoneNE;
@@ -1604,6 +1608,50 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                       ctx.drawImage(img, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S + 0.8, S + 0.4);
                     } else {
                       ctx.drawImage(img, 0, 0, 256 * frac, 256, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S * frac + 0.8, S + 0.4);
+                    }
+                    ctx.restore();
+                  },
+                });
+              }
+            }
+          }
+        }
+
+        // v2.9 SE/East Exterior Wall (x = x2 + 0.5) for EVERY room (fixes missing right-side wall on Pretraining & Dining Hall!)
+        {
+          const eastWallX = room.rect.x2 + 0.5;
+          for (const [runA, runB] of subtractIntervals(wallY0, wallY0 + totalY, getPlazaYCutsAtX(eastWallX))) {
+            for (let gyStart = runA; gyStart < runB - 0.01; gyStart += SEG) {
+              const span = Math.min(SEG, runB - gyStart);
+              const pTop = gridToIso(eastWallX, gyStart);
+              if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
+
+              const segMidGy = gyStart + span / 2;
+              const isDoorSeg = room.door.gx > room.rect.x2 && Math.abs(room.door.gy - segMidGy) <= 1.55;
+              const img = isDoorSeg
+                ? (isDoorOpenNow ? wallDoorOpenNW : wallDoorNW) ?? wallStoneNW
+                : wallStoneNW;
+              if (img) {
+                const frac = span / SEG;
+                drawables.push({
+                  depth: computePainterDepth(eastWallX, segMidGy, 4),
+                  draw: () => {
+                    ctx.save();
+                    ctx.globalAlpha = !isActive ? 0.55 : isDoorSeg ? 0.96 : 0.84;
+                    if (frac >= 0.99) {
+                      ctx.drawImage(img, pTop.x - S - 0.4, pTop.y - S / 2 - 0.2, S + 0.8, S + 0.4);
+                    } else {
+                      ctx.drawImage(
+                        img,
+                        256 * (1 - frac),
+                        0,
+                        256 * frac,
+                        256,
+                        pTop.x - S * frac - 0.4,
+                        pTop.y - S / 2 - 0.2,
+                        S * frac + 0.8,
+                        S + 0.4
+                      );
                     }
                     ctx.restore();
                   },
@@ -1682,24 +1730,26 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               const bp = gridToIso(room.lectern.gx + 0.15, room.rect.y1 - 0.12);
               if (isIsoVisible(bp.x, bp.y, 110)) {
                 drawables.push({
-                  depth: computePainterDepth(room.lectern.gx + 0.15, room.rect.y1 - 0.12, -15),
+                  // Strictly ABOVE all overlapping NE back wall segments (zero brick wall clipping!), yet strictly behind dais/teacher!
+                  depth: computePainterDepth(room.lectern.gx + 0.15, room.rect.y1 - 0.12, 115),
                   draw: () => {
                     const bw = 78;
                     const bh = blackboardImg.naturalWidth > 0 ? bw * (blackboardImg.naturalHeight / blackboardImg.naturalWidth) : 78;
-                    ctx.drawImage(blackboardImg, bp.x - bw / 2, bp.y - bh + 12, bw, bh);
+                    ctx.drawImage(blackboardImg, bp.x - bw / 2, bp.y - bh + 2, bw, bh);
                   },
                 });
               }
             }
             if (bulletinImg) {
-              const bulP = gridToIso(room.lectern.gx - 2.25, room.rect.y1 - 0.12);
+              const bulP = gridToIso(room.lectern.gx - 2.15, room.rect.y1 - 0.12);
               if (isIsoVisible(bulP.x, bulP.y, 90)) {
                 drawables.push({
-                  depth: computePainterDepth(room.lectern.gx - 2.25, room.rect.y1 - 0.12, -15),
+                  // Strictly ABOVE all overlapping NE back wall segments (zero brick wall clipping!)
+                  depth: computePainterDepth(room.lectern.gx - 2.15, room.rect.y1 - 0.12, 115),
                   draw: () => {
                     const bw = 54;
                     const bh = bulletinImg.naturalWidth > 0 ? bw * (bulletinImg.naturalHeight / bulletinImg.naturalWidth) : 54;
-                    ctx.drawImage(bulletinImg, bulP.x - bw / 2, bulP.y - bh + 12, bw, bh);
+                    ctx.drawImage(bulletinImg, bulP.x - bw / 2, bulP.y - bh + 2, bw, bh);
                   },
                 });
               }
@@ -1708,7 +1758,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             if (rotatedPodiumImg && isIsoVisible(lp.x, lp.y, 90)) {
               const liftY = daisImg ? 5 : 0;
               drawables.push({
-                depth: computePainterDepth(room.lectern.gx, room.lectern.gy, 0),
+                // Strict 4-layer order: Floor < Dais (-22) < Teacher (-6) < 180° Podium (+6)!
+                depth: computePainterDepth(room.lectern.gx, room.lectern.gy, 6),
                 draw: () => {
                   const sz = 54;
                   const aspect = rotatedPodiumImg.naturalWidth > 0 ? rotatedPodiumImg.naturalHeight / rotatedPodiumImg.naturalWidth : 1;
@@ -2029,17 +2080,17 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const facId = getAssignedFacultyForRoom(s, room.id);
         if (!facId) continue;
         const facDef = FACULTY_MAP[facId];
-        // v2.8 NE behind-right lectern stance (aligned with 180° rotated lectern so lectern naturally occludes lower body!)
-        const standGx = room.lectern.gx + 0.12;
-        const standGy = room.lectern.gy - 0.42;
+        // v2.9 Teacher stands squarely ON the wooden dais right behind the 180° lectern (Floor < Dais -22 < Teacher -6 < Podium +6!)
+        const standGx = room.lectern.gx - 0.04;
+        const standGy = room.lectern.gy - 0.16;
         const pos = gridToIso(standGx, standGy);
         if (!isIsoVisible(pos.x, pos.y, 80)) continue;
         const hasDais = Boolean(spriteAnimator.getArchImage('prop_podium_dais') ?? spriteAnimator.getPropImage('podium_dais'));
         drawables.push({
-          depth: computePainterDepth(standGx, standGy, -14),
+          depth: computePainterDepth(room.lectern.gx, room.lectern.gy, -6),
           draw: () => {
             ctx.save();
-            ctx.translate(pos.x, pos.y - (hasDais ? 6 : 0));
+            ctx.translate(pos.x, pos.y - (hasDais ? 7 : 0));
             spriteAnimator.drawFaculty(
               ctx,
               facId,
@@ -2119,23 +2170,27 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               );
             }
 
-            // Impatient Queue Bubble (sweat 💦 at 5s -> angry vein 💢 at 10s!)
-            if (st.stage === 'queuing' && waitSec >= 5) {
+            // v2.9 Slow Impatient Queue Bubble (7s grace period -> sweat 💦 at 35% (~27s) -> angry 💢 at 70% (~47s)!)
+            const qImpatiencePct =
+              st.stage === 'queuing'
+                ? Math.min(100, Math.round((Math.max(0, waitSec - 7) / 58) * 100))
+                : 0;
+            if (st.stage === 'queuing' && qImpatiencePct >= 35) {
               const pulse = 1 + Math.sin(nowSec * 8) * 0.14;
               ctx.save();
               ctx.translate(0, -48);
               ctx.scale(pulse, pulse);
-              ctx.fillStyle = waitSec >= 10 ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.9)';
+              ctx.fillStyle = qImpatiencePct >= 70 ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.9)';
               ctx.beginPath();
               ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
               ctx.fill();
-              ctx.strokeStyle = waitSec >= 10 ? '#FDE047' : '#38BDF8';
+              ctx.strokeStyle = qImpatiencePct >= 70 ? '#FDE047' : '#38BDF8';
               ctx.lineWidth = 1.8;
               ctx.stroke();
               ctx.font = '12px sans-serif';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
-              ctx.fillText(waitSec >= 10 ? '💢' : '💦', 0, 0.5);
+              ctx.fillText(qImpatiencePct >= 70 ? '💢' : '💦', 0, 0.5);
               ctx.restore();
             }
 
@@ -2405,64 +2460,64 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
 
       ctx.restore();
 
-      // 5. v2.8 SCREEN-SPACE DAY/NIGHT POST-PROCESSING COLOR GRADING & VIGNETTE (<0.2ms, 60 FPS!)
+      // 5. v2.9 CONTINUOUS SMOOTH DAY/NIGHT POST-PROCESSING COLOR GRADING & VIGNETTE (<0.2ms, 60 FPS!)
       const dlNow = daylightRef.current;
-      if (dlNow !== 'day') {
+      const mDay = minuteOfDayRef.current;
+      // Smooth 0..1 weights for dawn (05:00-08:00), dusk (16:30-20:00), and night (19:30-05:30)
+      let dawnW = 0;
+      let duskW = 0;
+      let nightW = 0;
+      if (mDay >= 300 && mDay < 480) {
+        dawnW = Math.sin(((mDay - 300) / 180) * Math.PI);
+        if (mDay < 360) nightW = (360 - mDay) / 60;
+      } else if (mDay >= 990 && mDay < 1200) {
+        duskW = Math.sin(((mDay - 990) / 210) * Math.PI);
+        if (mDay > 1140) nightW = (mDay - 1140) / 60;
+      } else if (mDay >= 1200 || mDay < 300) {
+        nightW = 1;
+      }
+      if (dlNow === 'dawn') dawnW = Math.max(dawnW, 0.72);
+      if (dlNow === 'dusk') duskW = Math.max(duskW, 0.85);
+      if (dlNow === 'night') nightW = Math.max(nightW, 0.96);
+
+      if (dawnW > 0.02 || duskW > 0.02 || nightW > 0.02) {
         ctx.save();
-        if (dlNow === 'dawn') {
-          ctx.fillStyle = 'rgba(255, 168, 128, 0.14)';
-          ctx.fillRect(0, 0, width, height);
-          const vig = ctx.createRadialGradient(
-            width * 0.5,
-            height * 0.45,
-            Math.min(width, height) * 0.32,
-            width * 0.5,
-            height * 0.5,
-            Math.max(width, height) * 0.78
-          );
-          vig.addColorStop(0, 'rgba(255, 210, 180, 0)');
-          vig.addColorStop(1, 'rgba(98, 42, 86, 0.24)');
-          ctx.fillStyle = vig;
-          ctx.fillRect(0, 0, width, height);
-        } else if (dlNow === 'dusk') {
-          // Warm Golden Hour amber-orange sunset wash + violet-gold vignette
-          ctx.fillStyle = 'rgba(255, 128, 58, 0.24)';
-          ctx.fillRect(0, 0, width, height);
-          const vig = ctx.createRadialGradient(
-            width * 0.5,
-            height * 0.48,
-            Math.min(width, height) * 0.26,
-            width * 0.5,
-            height * 0.5,
-            Math.max(width, height) * 0.76
-          );
-          vig.addColorStop(0, 'rgba(255, 150, 72, 0)');
-          vig.addColorStop(1, 'rgba(58, 18, 66, 0.46)');
-          ctx.fillStyle = vig;
-          ctx.fillRect(0, 0, width, height);
-        } else if (dlNow === 'night') {
-          // Deep cool indigo-blue starry night ambient darkness + tranquil night vignette
-          ctx.fillStyle = 'rgba(12, 20, 62, 0.46)';
-          ctx.fillRect(0, 0, width, height);
-          const vig = ctx.createRadialGradient(
-            width * 0.5,
-            height * 0.48,
-            Math.min(width, height) * 0.22,
-            width * 0.5,
-            height * 0.5,
-            Math.max(width, height) * 0.74
-          );
-          vig.addColorStop(0, 'rgba(10, 16, 48, 0)');
-          vig.addColorStop(1, 'rgba(5, 8, 28, 0.56)');
-          ctx.fillStyle = vig;
+        if (dawnW > 0.02) {
+          ctx.fillStyle = `rgba(255, 168, 128, ${(0.15 * dawnW).toFixed(3)})`;
           ctx.fillRect(0, 0, width, height);
         }
+        if (duskW > 0.02) {
+          ctx.fillStyle = `rgba(255, 128, 58, ${(0.25 * duskW).toFixed(3)})`;
+          ctx.fillRect(0, 0, width, height);
+        }
+        if (nightW > 0.02) {
+          ctx.fillStyle = `rgba(12, 20, 62, ${(0.46 * nightW).toFixed(3)})`;
+          ctx.fillRect(0, 0, width, height);
+        }
+        const vigAlpha = Math.min(0.58, dawnW * 0.22 + duskW * 0.44 + nightW * 0.56);
+        const vig = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.48,
+          Math.min(width, height) * 0.24,
+          width * 0.5,
+          height * 0.5,
+          Math.max(width, height) * 0.76
+        );
+        vig.addColorStop(0, 'rgba(10, 14, 42, 0)');
+        vig.addColorStop(
+          1,
+          nightW > duskW
+            ? `rgba(5, 8, 28, ${vigAlpha.toFixed(3)})`
+            : `rgba(58, 18, 66, ${vigAlpha.toFixed(3)})`
+        );
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, width, height);
         ctx.restore();
       }
 
-      // 5b. v2.8 WORLD-SPACE ADDITIVE DYNAMIC POINT LIGHTS ON TOP OF DUSK/NIGHT GRADING (<0.2ms, Hogwarts Starlit Glow!)
-      if ((dlNow === 'dusk' || dlNow === 'night') && WARM_GLOW_SPRITE && STAR_GLOW_SPRITE) {
-        const lightBoost = dlNow === 'night' ? 0.68 : 0.36;
+      // 5b. v2.9 CONTINUOUS ADDITIVE DYNAMIC POINT LIGHTS ON TOP OF DUSK/NIGHT GRADING (<0.2ms, Hogwarts Starlit Glow!)
+      const lightBoost = Math.min(0.72, duskW * 0.36 + nightW * 0.68);
+      if (lightBoost > 0.04 && WARM_GLOW_SPRITE && STAR_GLOW_SPRITE) {
         const flicker = 0.94 + Math.sin(nowSec * 3.2) * 0.06;
         ctx.save();
         ctx.translate(width / 2, height / 2);
@@ -2776,7 +2831,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         }
         const impatiencePct =
           st.stage === 'queuing'
-            ? Math.min(100, Math.round(((st.waitSec || 0) / 18) * 100))
+            ? Math.min(100, Math.round((Math.max(0, (st.waitSec || 0) - 7) / 58) * 100))
             : 0;
         onInspectCharacter({
           kind: 'student',
