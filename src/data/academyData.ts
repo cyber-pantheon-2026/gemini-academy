@@ -483,10 +483,10 @@ export const ROOMS: RoomDef[] = [
     rect: { x1: 35, y1: 18, x2: 45, y2: 24 },
     door: { gx: 40, gy: 25 },
     lectern: { gx: 40, gy: 19 },
+    // v3.0 Balanced 6-seat layout: 2x2 on left of lectern + 1 front-right + 1 right of lectern (wide doorway buffer & zero plaza notch overlap!)
     seatSlots: [
-      { gx: 37, gy: 21 }, { gx: 43, gy: 21 },
-      { gx: 37, gy: 23 }, { gx: 43, gy: 23 },
-      { gx: 39, gy: 22 }, { gx: 41, gy: 22 },
+      { gx: 36, gy: 20 }, { gx: 38, gy: 20 }, { gx: 43, gy: 20 },
+      { gx: 36, gy: 22 }, { gx: 38, gy: 22 }, { gx: 41, gy: 22 },
     ],
     accent: '#38BDF8',
     floorA: '#1E3A5F',
@@ -563,8 +563,8 @@ export const ROOMS: RoomDef[] = [
     door: { gx: 53, gy: 25 },
     lectern: { gx: 53, gy: 19 },
     seatSlots: [
-      { gx: 50, gy: 21 }, { gx: 53, gy: 21 }, { gx: 56, gy: 21 },
-      { gx: 50, gy: 23 }, { gx: 53, gy: 23 }, { gx: 56, gy: 23 },
+      { gx: 49, gy: 20 }, { gx: 51, gy: 20 }, { gx: 56, gy: 20 },
+      { gx: 49, gy: 22 }, { gx: 51, gy: 22 }, { gx: 54, gy: 22 },
     ],
     accent: '#22D3EE',
     floorA: '#164E63',

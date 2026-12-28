@@ -9,6 +9,10 @@ import type { Dir8, GridPoint } from '../types';
  *  - South Plaza Corridor (gy = 35..37, gx = 21..52)
  *  - All 15 Room interiors & doorway portals
  */
+export function isDoubleDoorRoom(roomId: string): boolean {
+  return roomId === 'lounge' || roomId === 'exam' || roomId === 'production';
+}
+
 function buildWalkableGrid(): boolean[][] {
   const grid: boolean[][] = Array.from({ length: GRID_H }, () =>
     Array.from({ length: GRID_W }, () => false)
@@ -65,12 +69,20 @@ function buildWalkableGrid(): boolean[][] {
       }
     }
     grid[r.door.gy][r.door.gx] = true;
+    if (isDoubleDoorRoom(r.id) && r.door.gx + 1 < GRID_W) {
+      grid[r.door.gy][r.door.gx + 1] = true;
+    }
   }
 
   return grid;
 }
 
 const WALKABLE_GRID = buildWalkableGrid();
+
+export function isWalkableTile(gx: number, gy: number): boolean {
+  if (gy < 0 || gy >= GRID_H || gx < 0 || gx >= GRID_W) return false;
+  return Boolean(WALKABLE_GRID[gy]?.[gx]);
+}
 
 export const CROSSROADS_PLAZAS = [
   { cx: 21.5, cy: 26, r: 2.6 },
@@ -112,12 +124,14 @@ export function crossesRoomWall(ax: number, ay: number, bx: number, by: number):
       // Admissions is open-front along its south corridor border (y2 <-> y2+1)
       return !(inY === r.rect.y2 && outY === r.rect.y2 + 1 && inX === outX);
     }
-    // South or North doorway
+    // South or North doorway (supports both 1-tile classroom doors & 2-tile double doors for Dining/Exam/Production!)
+    const isDoorCol = (x: number) =>
+      x === r.door.gx || (isDoubleDoorRoom(r.id) && x === r.door.gx + 1);
     if (r.door.gy > r.rect.y2) {
-      return !(inX === r.door.gx && outX === r.door.gx && inY === r.rect.y2 && outY === r.door.gy);
+      return !(isDoorCol(inX) && inX === outX && inY === r.rect.y2 && outY === r.door.gy);
     }
     if (r.door.gy < r.rect.y1) {
-      return !(inX === r.door.gx && outX === r.door.gx && inY === r.rect.y1 && outY === r.door.gy);
+      return !(isDoorCol(inX) && inX === outX && inY === r.rect.y1 && outY === r.door.gy);
     }
     // West or East doorway
     if (r.door.gx < r.rect.x1) {

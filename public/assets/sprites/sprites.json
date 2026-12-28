@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "2.9",
+  "schemaVersion": "3.0",
   "directions": [
     "S",
     "SW",
@@ -386,6 +386,54 @@
         "h": 160,
         "anchorX": 48,
         "anchorY": 152
+      },
+      "crystal_base": {
+        "file": "arch/prop_crystal_base.png",
+        "w": 128,
+        "h": 256,
+        "anchorX": 64,
+        "anchorY": 244
+      },
+      "crystal_gem": {
+        "file": "arch/prop_crystal_gem.png",
+        "w": 128,
+        "h": 256,
+        "anchorX": 64,
+        "anchorY": 244,
+        "floatLayer": true
+      },
+      "street_lamp": {
+        "file": "arch/prop_street_lamp.png",
+        "w": 96,
+        "h": 176,
+        "anchorX": 48,
+        "anchorY": 168
+      }
+    },
+    "doors": {
+      "tile1_ne": {
+        "closed": "arch/door_1tile_ne_closed.png",
+        "openBack": "arch/door_1tile_ne_open_back.png",
+        "openFront": "arch/door_1tile_ne_open_front.png",
+        "w": 256,
+        "h": 256,
+        "wallFaceHeight": 128,
+        "tilesWide": 1,
+        "slope": 0.5,
+        "trueTransparentPassage": true,
+        "mirrorForNW": true
+      },
+      "tile2_ne": {
+        "closed": "arch/door_2tile_ne_closed.png",
+        "openBack": "arch/door_2tile_ne_open_back.png",
+        "openFront": "arch/door_2tile_ne_open_front.png",
+        "w": 512,
+        "h": 384,
+        "wallFaceHeight": 128,
+        "tilesWide": 2,
+        "slope": 0.5,
+        "trueTransparentPassage": true,
+        "mirrorForNW": true
       }
     }
   },

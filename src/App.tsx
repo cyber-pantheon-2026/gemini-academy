@@ -105,6 +105,7 @@ import type {
   BuyMode,
   CatVariantId,
   DaylightPhase,
+  DebugOverlayFlags,
   FacultyId,
   InspectedCharacter,
   Locale,
@@ -154,6 +155,13 @@ export default function App() {
   const [debugSnapshot, setDebugSnapshot] = useState<{ gold: number; gems: number } | null>(null);
   const [debugKeyInput, setDebugKeyInput] = useState('');
   const [debugError, setDebugError] = useState(false);
+  const [debugOverlays, setDebugOverlays] = useState<DebugOverlayFlags>({
+    collisionGrid: false,
+    wallEdges: false,
+    livePaths: false,
+    bakedChunks: false,
+  });
+  const [debugPanelCollapsed, setDebugPanelCollapsed] = useState(false);
   const [infoModalRoomId, setInfoModalRoomId] = useState<RoomId | null>(null);
   const [followStudent, setFollowStudent] = useState<{ id: number; codeName: string } | null>(null);
   const [focusStudentReq, setFocusStudentReq] = useState<{
@@ -629,6 +637,7 @@ export default function App() {
   const handleDisableDebug = () => {
     academyAudio.playClick();
     setDebugMode(false);
+    setDebugOverlays({ collisionGrid: false, wallEdges: false, livePaths: false, bakedChunks: false });
     if (debugSnapshot) {
       setSave((prev) => ({ ...prev, gold: debugSnapshot.gold, gems: debugSnapshot.gems }));
     }
@@ -1030,6 +1039,7 @@ export default function App() {
         locale={locale}
         daylight={daylight}
         minuteOfDay={minuteOfDay}
+        debugOverlays={debugMode ? debugOverlays : undefined}
         selectedRoomId={selectedRoom}
         petPulse={petPulse}
         surgeSeq={surgeSeq}
@@ -1193,6 +1203,55 @@ export default function App() {
         </button>
       </div>
 
+      {/* v3.0 Left-Side Collapsible Debug Panel (ONLY visible while Beta Debug Mode is active!) */}
+      {debugMode && (
+        <aside
+          className={`debug-overlay-bar ${debugPanelCollapsed ? 'is-collapsed' : ''}`}
+          data-testid="debug-overlay-bar"
+        >
+          <div className="debug-overlay-head">
+            <span>🧪 Debug Panel</span>
+            <button
+              type="button"
+              className="debug-collapse-btn"
+              onClick={() => setDebugPanelCollapsed((v) => !v)}
+            >
+              {debugPanelCollapsed ? '展開' : '收合'}
+            </button>
+          </div>
+          {!debugPanelCollapsed && (
+            <>
+              <div className="debug-stats-mini">
+                <span>Active Cats: <strong>{campusPop}</strong></span>
+                <span>Rooms: <strong>{Object.values(save.rooms).filter((r) => r.unlocked).length}</strong></span>
+              </div>
+              <div className="debug-overlay-toggles">
+                {(
+                  [
+                    ['collisionGrid', '🟩 NavMesh 尋路碰撞格'],
+                    ['wallEdges', '🧱 牆壁阻擋邊線'],
+                    ['livePaths', '🧭 即時 A* 尋路路線'],
+                    ['bakedChunks', '🗺️ Baked Chunk 邊界'],
+                  ] as Array<[keyof DebugOverlayFlags, string]>
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`debug-toggle-chip ${debugOverlays[key] ? 'is-on' : ''}`}
+                    data-testid={`debug-toggle-${key}`}
+                    onClick={() =>
+                      setDebugOverlays((prev) => ({ ...prev, [key]: !prev[key] }))
+                    }
+                  >
+                    {debugOverlays[key] ? '☑' : '☐'} {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </aside>
+      )}
+
       {/* v2.9 Floating Follow Camera Status Pill */}
       {followStudent && (
         <div className="follow-cam-pill" data-testid="follow-cam-pill">
@@ -1287,6 +1346,7 @@ export default function App() {
                   if (inspectedChar.isAngryWalkout) return copy.statusAngryWalkout;
                   if (inspectedChar.stage === 'leaving') return copy.statusGraduated;
                   if (inspectedChar.isSleeping) return copy.statusSleeping;
+                  if (inspectedChar.benchId && inspectedChar.stage === 'resting') return copy.statusBenchResting;
                   if (inspectedChar.stage === 'queuing') return copy.statusQueuing;
                   if (inspectedChar.stage === 'walking') return copy.statusWalking;
                   if (inspectedChar.stage === 'examining') return copy.statusExamining;
@@ -1312,9 +1372,11 @@ export default function App() {
                   ? inspectedChar.isAngryWalkout
                     ? copy.charDestGateAngry
                     : copy.charDestGateGrad
-                  : ROOM_MAP[inspectedChar.roomId]
-                    ? `${ROOM_MAP[inspectedChar.roomId].icon} ${pickText(ROOM_MAP[inspectedChar.roomId].name, locale)}`
-                    : '—'}
+                  : inspectedChar.benchId
+                    ? copy.charDestBench
+                    : ROOM_MAP[inspectedChar.roomId]
+                      ? `${ROOM_MAP[inspectedChar.roomId].icon} ${pickText(ROOM_MAP[inspectedChar.roomId].name, locale)}`
+                      : '—'}
               </strong>
             </div>
             <div className="stat-row">
@@ -1351,7 +1413,7 @@ export default function App() {
               <>
                 <button
                   type="button"
-                  className={`action-btn full ${followStudent?.id === inspectedChar.id ? 'primary' : ''}`}
+                  className={`action-btn full follow-btn ${followStudent?.id === inspectedChar.id ? 'is-following' : ''}`}
                   data-testid="follow-student-btn"
                   onClick={() => {
                     academyAudio.playClick();

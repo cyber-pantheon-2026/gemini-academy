@@ -1737,6 +1737,23 @@ body,
   color: #fff;
 }
 
+.action-btn.follow-btn {
+  background: linear-gradient(135deg, #3b2f6b, #5b43a6);
+  color: #ffffff;
+  border: 1.5px solid rgba(253, 224, 71, 0.48);
+  font-weight: 800;
+}
+
+.action-btn.follow-btn:hover {
+  filter: brightness(1.12);
+}
+
+.action-btn.follow-btn.is-following {
+  background: linear-gradient(135deg, #0284c7, #059669);
+  border-color: #6ee7b7;
+  color: #ffffff;
+}
+
 /* v2.9.1 Settings Center Modal & Beta Debug Mode */
 .settings-modal-card {
   max-width: 520px;
@@ -1841,6 +1858,91 @@ body,
   color: #6ee7b7;
   font-size: 0.72rem;
   font-weight: 900;
+}
+
+.debug-overlay-bar {
+  position: fixed;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 44;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 214px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(13, 10, 32, 0.92);
+  border: 1.5px solid rgba(52, 211, 153, 0.65);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  color: #e2e8f0;
+  font-size: 0.75rem;
+}
+
+.debug-overlay-bar.is-collapsed {
+  width: auto;
+  padding: 8px 12px;
+}
+
+.debug-overlay-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 900;
+  color: #6ee7b7;
+}
+
+.debug-collapse-btn {
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+  border-radius: 8px;
+  padding: 2px 7px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.debug-stats-mini {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(196, 181, 253, 0.18);
+}
+
+.debug-stats-mini strong {
+  color: #fde047;
+}
+
+.debug-overlay-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.debug-toggle-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(196, 181, 253, 0.35);
+  background: rgba(30, 22, 68, 0.85);
+  color: #cbd5e1;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.debug-toggle-chip.is-on {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.28);
+  color: #ecfdf5;
 }
 
 @media (max-width: 720px) {

@@ -294,6 +294,13 @@ export interface AchievementDef {
   description: LocalizedText;
 }
 
+export interface DebugOverlayFlags {
+  collisionGrid: boolean;
+  wallEdges: boolean;
+  livePaths: boolean;
+  bakedChunks: boolean;
+}
+
 export interface RoomProgress {
   unlocked: boolean;
   outputLevel: number;
@@ -406,6 +413,7 @@ export interface StudentAgent {
   hasWizardHat: boolean;
   examResult?: 'pass' | 'fail' | null;
   isAngryWalkout?: boolean;
+  benchId?: string;
 }
 
 export interface InspectedCharacter {
@@ -425,6 +433,7 @@ export interface InspectedCharacter {
   diningPhase?: 'ordering' | 'eating';
   hasWizardHat?: boolean;
   isAngryWalkout?: boolean;
+  benchId?: string;
 }
 
 export interface CollectibleOrb {

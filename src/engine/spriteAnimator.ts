@@ -310,6 +310,14 @@ export class SpriteAnimator {
             for (const [pk, pv] of Object.entries(entry as Record<string, { file?: string }>)) {
               if (pv?.file) loadArchEntry(pk, pv.file);
             }
+          } else if (key === 'doors' && entry && typeof entry === 'object') {
+            for (const [dk, dv] of Object.entries(
+              entry as Record<string, { closed?: string; openBack?: string; openFront?: string }>
+            )) {
+              if (dv?.closed) loadArchEntry(`door_${dk}_closed`, dv.closed);
+              if (dv?.openBack) loadArchEntry(`door_${dk}_open_back`, dv.openBack);
+              if (dv?.openFront) loadArchEntry(`door_${dk}_open_front`, dv.openFront);
+            }
           }
         }
       }

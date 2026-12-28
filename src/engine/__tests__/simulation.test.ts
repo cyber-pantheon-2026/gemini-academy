@@ -210,6 +210,17 @@ describe('Gemini Magic Academy v2.2 — Balanced Economy, 72x54 City, Daily & En
     expect(nwSorted.findIndex((x) => x.id === 'nw_wall')).toBeLessThan(
       nwSorted.findIndex((x) => x.id === 'student_in_front_nw')
     );
+
+    // Classroom lectern strict 5-layer order: NE_wall < Blackboard < Dais < Claude < 180° Podium!
+    const clsItems = [
+      { id: 'ne_wall', depth: computePainterDepth(40.5, 17.5, -18), isWall: true, isoBox: { minX: 39, maxX: 42, minY: 17.5, maxY: 17.5 } },
+      { id: 'blackboard', depth: computePainterDepth(40.2, 17.5, -10), wallOverlay: true, isoBox: { minX: 39.1, maxX: 41.3, minY: 17.5, maxY: 17.55 } },
+      { id: 'dais', depth: computePainterDepth(40, 19, -22), isoBox: { minX: 39.2, maxX: 40.8, minY: 18.6, maxY: 19.4 } },
+      { id: 'claude', depth: computePainterDepth(40, 19, -6), isoBox: { minX: 39.76, maxX: 40.16, minY: 18.64, maxY: 19.04 } },
+      { id: 'podium', depth: computePainterDepth(40, 19, 6), isoBox: { minX: 39.7, maxX: 40.3, minY: 18.7, maxY: 19.3 } },
+    ];
+    const clsSorted = sortIsometricDrawables(clsItems);
+    expect(clsSorted.map((x) => x.id)).toEqual(['ne_wall', 'blackboard', 'dais', 'claude', 'podium']);
   });
 
   it('routes students across 72x54 Grand City corridors, tracks metrics & migrates legacy saves', () => {

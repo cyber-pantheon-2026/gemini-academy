@@ -49,6 +49,8 @@ export interface UiCopy {
   statusDeploying: string;
   statusGraduated: string;
   statusAngryWalkout: string;
+  statusBenchResting: string;
+  charDestBench: string;
   charImpatience: string;
   swiftShoesTitle: string;
   swiftShoesDesc: string;
@@ -267,6 +269,8 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     statusDeploying: '🚀 正式上線中',
     statusGraduated: '🎓 已畢業離校',
     statusAngryWalkout: '💢 氣憤退學中',
+    statusBenchResting: '🪑 庭園長椅小憩中',
+    charDestBench: '🪑 學院庭園長椅',
     charImpatience: '不耐煩指數',
     swiftShoesTitle: '星光迅捷鞋',
     swiftShoesDesc: '永久提升全校哈基米步速（每級 +15%，最高 Lv.10）',
@@ -565,6 +569,8 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     statusDeploying: '🚀 Deploying Live',
     statusGraduated: '🎓 Graduated',
     statusAngryWalkout: '💢 Angry Walkout',
+    statusBenchResting: '🪑 Resting on Bench',
+    charDestBench: '🪑 Courtyard Garden Bench',
     charImpatience: 'Impatience',
     swiftShoesTitle: 'Starlight Swift Shoes',
     swiftShoesDesc: 'Permanently boosts walking speed for all Gemini cats (+15%/lv, max Lv.10)',
@@ -863,6 +869,8 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     statusDeploying: '🚀 本番デプロイ中',
     statusGraduated: '🎓 卒業・下校中',
     statusAngryWalkout: '💢 怒って退学中',
+    statusBenchResting: '🪑 ベンチで休憩中',
+    charDestBench: '🪑 学院ガーデンベンチ',
     charImpatience: 'イライラ度',
     swiftShoesTitle: '星光の俊足シューズ',
     swiftShoesDesc: '全生徒の歩行速度を恒久強化（Lv毎に+15%、最大Lv.10）',
