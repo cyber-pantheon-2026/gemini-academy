@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAMPUS_WINGS,
+  CAT_VARIANT_MAP,
   ENDLESS_ACHIEVEMENTS,
+  HEADMASTER_RANKS,
   ROOM_MAP,
   ROOMS,
 } from '../../data/academyData';
@@ -167,9 +169,17 @@ describe('Gemini Magic Academy v2.2 — Balanced Economy, 72x54 City, Daily & En
     expect(getSatisfactionTuitionMultiplier(save.satisfactionScore)).toBe(1.15);
     expect(getCampusPopulationCap(save).effectiveCap).toBeGreaterThan(8);
 
-    // Higher Headmaster Rank increases base population cap cleanly (Lv.1=8 -> Lv.2=14 -> Lv.3=22)
-    expect(getCampusPopulationCap({ ...save, headmasterRank: 2 }).baseCap).toBe(14);
-    expect(getCampusPopulationCap({ ...save, headmasterRank: 3 }).baseCap).toBe(22);
+    // Higher Headmaster Rank 1 -> 10 scales base population cap cleanly (Lv.1=8 -> Lv.2=12 -> Lv.3=17 -> ... -> Lv.10=66)
+    expect(HEADMASTER_RANKS.length).toBe(10);
+    expect(getCampusPopulationCap({ ...save, headmasterRank: 2 }).baseCap).toBe(12);
+    expect(getCampusPopulationCap({ ...save, headmasterRank: 3 }).baseCap).toBe(17);
+    expect(getCampusPopulationCap({ ...save, headmasterRank: 10 }).baseCap).toBe(66);
+    expect(CAT_VARIANT_MAP.starlight.unlockRank).toBe(1);
+    expect(CAT_VARIANT_MAP.carbon.unlockRank).toBe(1);
+    expect(CAT_VARIANT_MAP.hydrogen.unlockRank).toBe(3);
+    expect(CAT_VARIANT_MAP.neon.unlockRank).toBe(5);
+    expect(CAT_VARIANT_MAP.helium.unlockRank).toBe(7);
+    expect(CAT_VARIANT_MAP.argon.unlockRank).toBe(10);
   });
 
   it('orders Painter Depth Sort & v2.9 exact Wall-Plane Topological Sort so corridor students NEVER clip in front of NE/NW walls', () => {

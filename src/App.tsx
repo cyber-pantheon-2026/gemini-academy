@@ -791,14 +791,24 @@ export default function App() {
 
   const handlePromoteRank = () => {
     if (!nextRank) return;
-    if (save.totalGraduates < nextRank.reqGraduates || save.gold < nextRank.costGold) return;
+    if (!debugMode && (save.totalGraduates < nextRank.reqGraduates || save.gold < nextRank.costGold)) return;
     academyAudio.playUpgrade();
-    setSave((prev) => ({
-      ...prev,
-      gold: prev.gold - nextRank.costGold,
-      headmasterRank: nextRank.rank,
-      updatedAt: Date.now(),
-    }));
+    setSave((prev) => {
+      // Automatically unlock any Cat Dex breeds tied to this Headmaster Rank (unlockCostGems === 0)!
+      const newlyUnlocked = CAT_VARIANTS.filter(
+        (v) =>
+          v.unlockCostGems === 0 &&
+          v.unlockRank <= nextRank.rank &&
+          !prev.unlockedVariants.includes(v.id)
+      ).map((v) => v.id);
+      return {
+        ...prev,
+        gold: debugMode ? prev.gold : prev.gold - nextRank.costGold,
+        headmasterRank: nextRank.rank,
+        unlockedVariants: [...prev.unlockedVariants, ...newlyUnlocked],
+        updatedAt: Date.now(),
+      };
+    });
   };
 
   const handleClaimQuest = (questId: string, rewardGold: number, rewardGems: number) => {
@@ -2075,9 +2085,11 @@ export default function App() {
                       <button
                         type="button"
                         className="action-btn gold"
+                        data-testid="promote-rank-btn"
                         disabled={
-                          save.totalGraduates < nextRank.reqGraduates ||
-                          save.gold < nextRank.costGold
+                          !debugMode &&
+                          (save.totalGraduates < nextRank.reqGraduates ||
+                            save.gold < nextRank.costGold)
                         }
                         onClick={handlePromoteRank}
                       >

@@ -713,9 +713,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       };
     };
 
-    // Seed 4 initial freshmen walking cleanly from the map's NW edge along the Forest Stone Boulevard -> Admissions (shows neat 1-counter queue right away!)
+    // Seed 4 initial freshmen using ONLY unlocked starter breeds (Starlight & Carbon at Lv.1!)
     if (studentsRef.current.length === 0) {
-      const starters: CatVariantId[] = ['starlight', 'carbon', 'hydrogen', 'neon'];
+      const unlockedPool = saveRef.current.unlockedVariants.length > 0 ? saveRef.current.unlockedVariants : (['starlight', 'carbon'] as CatVariantId[]);
+      const starters: CatVariantId[] = [0, 1, 2, 3].map((idx) => unlockedPool[idx % unlockedPool.length]);
       starters.forEach((v, i) => {
         const startPt = { gx: 8 + i * 2.5, gy: 26 };
         const idNum = nextIdRef.current++;

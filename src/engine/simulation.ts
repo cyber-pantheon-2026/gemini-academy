@@ -190,9 +190,9 @@ export function getSatisfactionTuitionMultiplier(score: number): number {
 }
 
 export function getBasePopulationCapForRank(rank: number): number {
-  const table = [0, 8, 14, 22, 32, 45];
+  const table = [0, 8, 12, 17, 22, 28, 34, 41, 48, 56, 66];
   if (rank < table.length) return table[Math.max(1, rank)];
-  return 45 + (rank - 5) * 15;
+  return 66 + (rank - 10) * 12;
 }
 
 export function getCampusPopulationCap(save: AcademySave): {
@@ -310,7 +310,7 @@ export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'):
       plasma_boba: 0,
       carbon_espresso: 0,
     },
-    unlockedVariants: ['starlight', 'carbon', 'hydrogen', 'neon'],
+    unlockedVariants: ['starlight', 'carbon'],
     variantGraduates: {},
     claimedQuests: [],
     claimedAchievements: [],
