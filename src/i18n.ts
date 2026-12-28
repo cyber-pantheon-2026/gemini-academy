@@ -285,7 +285,7 @@ export const UI_COPY: Record<Locale, UiCopy> = {
       {
         speaker: '哈基米（星光貓娘）',
         role: '榮譽創校吉祥物',
-        avatar: './assets/cats/gemini_starlight.png',
+        avatar: './assets/students/gemini_starlight.png',
         accent: '#FB7299',
         text: '喵嗚～！只要點擊教室就能升級產值、添購魔導器材與加速訓練！別忘了常去點一下我們貓咪學員摸摸頭打氣喵！',
       },
@@ -306,7 +306,7 @@ export const UI_COPY: Record<Locale, UiCopy> = {
       {
         speaker: '哈基米（星光貓娘）',
         role: '榮譽創校吉祥物',
-        avatar: './assets/cats/gemini_starlight.png',
+        avatar: './assets/students/gemini_starlight.png',
         accent: '#FB7299',
         text: '那麼校長大人，請接下星光權杖——哈基米魔法學院，正式開學喵！！',
       },
@@ -472,7 +472,7 @@ export const UI_COPY: Record<Locale, UiCopy> = {
       {
         speaker: 'Gemini-chan',
         role: 'Founding Starlight Mascot',
-        avatar: './assets/cats/gemini_starlight.png',
+        avatar: './assets/students/gemini_starlight.png',
         accent: '#FB7299',
         text: 'Click any classroom to upgrade tuition, expand desks, and boost speed—and click us cats anytime for a 2× head-pat boost!',
       },
@@ -493,7 +493,7 @@ export const UI_COPY: Record<Locale, UiCopy> = {
       {
         speaker: 'Gemini-chan',
         role: 'Founding Starlight Mascot',
-        avatar: './assets/cats/gemini_starlight.png',
+        avatar: './assets/students/gemini_starlight.png',
         accent: '#FB7299',
         text: 'Raise the Starlight Scepter, Headmaster—Gemini Magic Academy is officially in session!',
       },
@@ -659,7 +659,7 @@ export const UI_COPY: Record<Locale, UiCopy> = {
       {
         speaker: 'ハジミ（星光猫娘）',
         role: '名誉創設マスコット',
-        avatar: './assets/cats/gemini_starlight.png',
+        avatar: './assets/students/gemini_starlight.png',
         accent: '#FB7299',
         text: '教室をクリックすれば産出や座席を強化できるにゃ！廊下を歩く猫生徒をなでなですれば2倍速で頑張るにゃん！',
       },
@@ -680,7 +680,7 @@ export const UI_COPY: Record<Locale, UiCopy> = {
       {
         speaker: 'ハジミ（星光猫娘）',
         role: '名誉創設マスコット',
-        avatar: './assets/cats/gemini_starlight.png',
+        avatar: './assets/students/gemini_starlight.png',
         accent: '#FB7299',
         text: 'さあ校長先生、星光の杖を掲げて――ハジミ魔法学院、ただいま正式開校にゃ！！',
       },
