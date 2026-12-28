@@ -134,6 +134,7 @@ export default function App() {
   const [petPulse, setPetPulse] = useState<{ studentId: number; seq: number } | null>(null);
   const [surgeSeq, setSurgeSeq] = useState(0);
   const [resetSeq, setResetSeq] = useState(0);
+  const [congestedIds, setCongestedIds] = useState<RoomId[]>([]);
   const [zoomCmd, setZoomCmd] = useState<CameraZoomCommand | null>(null);
   const [storyIdx, setStoryIdx] = useState(0);
   const [storyChars, setStoryChars] = useState(0);
@@ -827,6 +828,7 @@ export default function App() {
         onExamResult={handleExamResult}
         onProductionDeploy={handleProductionDeploy}
         onSnackServed={handleSnackServed}
+        onCongestionChange={setCongestedIds}
       />
 
       {/* Clean Centered Top HUD (NO top-left brand pill, absolute pixel-centered resources!) */}
@@ -1145,6 +1147,13 @@ export default function App() {
 
           <p className="inspector-desc">{pickText(selectedDef.description, locale)}</p>
 
+          {/* In-panel Queue Congestion Warning (between description & 1x/10x/MAX bar!) */}
+          {selectedProg.unlocked && congestedIds.includes(selectedDef.id) && (
+            <div className="inspector-queue-alert" data-testid="inspector-queue-alert">
+              {copy.queueWarnBanner}
+            </div>
+          )}
+
           {!selectedProg.unlocked ? (
             <div className="inspector-unlock-box">
               {save.headmasterRank < selectedDef.unlockRank && (
@@ -1186,7 +1195,7 @@ export default function App() {
                 ))}
               </div>
 
-              {nextMilestone && (
+              {selectedDef.id !== 'admissions' && nextMilestone && (
                 <div className="milestone-box">
                   <div className="milestone-row">
                     <span>
@@ -1206,23 +1215,44 @@ export default function App() {
                 </div>
               )}
 
-              <div className="stat-row">
-                <span>{copy.seatsLabel}</span>
-                <strong>
-                  {selectedStats.seats} / {selectedStats.maxSeats}
-                </strong>
-              </div>
-              <div className="stat-row">
-                <span>{copy.speedLabel}</span>
-                <strong>{selectedStats.durationSec.toFixed(1)}s</strong>
-              </div>
-              <div className="stat-row">
-                <span>{copy.outputLabel}</span>
-                <strong>{formatNumber(selectedStats.outputGold)} G</strong>
-              </div>
-              <div className="stat-row">
-                <span>{copy.examBonusLabel}</span>
-                <strong>+{Math.round(selectedStats.examPassContribution * 100)}%</strong>
+              {/* 2-Column Stat Grid tailored cleanly per room type (Admissions / Dining Hall / Classroom) */}
+              <div className="inspector-stat-grid">
+                <div className="stat-card">
+                  <span>
+                    {selectedDef.id === 'admissions'
+                      ? copy.admCounterLabel
+                      : selectedDef.id === 'lounge'
+                        ? copy.diningTableLabel
+                        : copy.seatsLabel}
+                  </span>
+                  <strong>
+                    {selectedStats.seats} / {selectedStats.maxSeats}
+                  </strong>
+                </div>
+                <div className="stat-card">
+                  <span>
+                    {selectedDef.id === 'admissions'
+                      ? copy.admSpeedLabel
+                      : selectedDef.id === 'lounge'
+                        ? copy.diningSpeedLabel
+                        : copy.speedLabel}
+                  </span>
+                  <strong>{selectedStats.durationSec.toFixed(1)}s</strong>
+                </div>
+                {selectedDef.id !== 'admissions' && (
+                  <div className="stat-card">
+                    <span>
+                      {selectedDef.id === 'lounge' ? copy.diningOutputLabel : copy.outputLabel}
+                    </span>
+                    <strong>{formatNumber(selectedStats.outputGold)} G</strong>
+                  </div>
+                )}
+                {selectedDef.id !== 'admissions' && selectedDef.id !== 'lounge' && (
+                  <div className="stat-card">
+                    <span>{copy.examBonusLabel}</span>
+                    <strong>+{Math.round(selectedStats.examPassContribution * 100)}%</strong>
+                  </div>
+                )}
               </div>
 
               {selectedStats.assignedFaculty && (
@@ -1232,7 +1262,7 @@ export default function App() {
                 </div>
               )}
 
-              <div className="upgrade-btn-stack">
+              <div className="inspector-action-grid">
                 {(() => {
                   const outBulk = computeBulkUpgrade(
                     selectedDef.baseOutputCost,
@@ -1268,19 +1298,6 @@ export default function App() {
                     <>
                       <button
                         type="button"
-                        className="action-btn gold"
-                        disabled={save.gold < outBulk.totalCost}
-                        onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'outputLevel')}
-                        data-testid="upgrade-output-btn"
-                      >
-                        <span>
-                          {copy.upgradeOutputBtn} (+{outBulk.count})
-                        </span>
-                        <b>{formatNumber(outBulk.totalCost)} G</b>
-                      </button>
-
-                      <button
-                        type="button"
                         className="action-btn primary"
                         disabled={seatBulk.count <= 0 || save.gold < seatBulk.totalCost}
                         onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'seatLevel')}
@@ -1288,7 +1305,13 @@ export default function App() {
                       >
                         <span>
                           {seatBulk.count > 0
-                            ? `${selectedDef.id === 'admissions' ? copy.upgradeCounterBtn : copy.upgradeSeatBtn} (+${seatBulk.count})`
+                            ? `${
+                                selectedDef.id === 'admissions'
+                                  ? copy.upgradeCounterBtn
+                                  : selectedDef.id === 'lounge'
+                                    ? copy.diningAddTableBtn
+                                    : copy.upgradeSeatBtn
+                              } (+${seatBulk.count})`
                             : copy.maxSeatsReached}
                         </span>
                         {seatBulk.count > 0 && <b>{formatNumber(seatBulk.totalCost)} G</b>}
@@ -1299,24 +1322,65 @@ export default function App() {
                         className="action-btn secondary"
                         disabled={save.gold < spdBulk.totalCost}
                         onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'speedLevel')}
+                        data-testid="upgrade-speed-btn"
                       >
                         <span>
-                          {copy.upgradeSpeedBtn} (+{spdBulk.count})
+                          {selectedDef.id === 'admissions'
+                            ? copy.admSpeedBtn
+                            : selectedDef.id === 'lounge'
+                              ? copy.diningSpeedBtn
+                              : copy.upgradeSpeedBtn}{' '}
+                          (+{spdBulk.count})
                         </span>
                         <b>{formatNumber(spdBulk.totalCost)} G</b>
                       </button>
 
-                      <button
-                        type="button"
-                        className="action-btn secondary"
-                        disabled={save.gold < examBulk.totalCost}
-                        onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'examLevel')}
-                      >
-                        <span>
-                          {copy.upgradeExamBtn} (+{examBulk.count})
-                        </span>
-                        <b>{formatNumber(examBulk.totalCost)} G</b>
-                      </button>
+                      {selectedDef.id !== 'admissions' && (
+                        <button
+                          type="button"
+                          className="action-btn gold"
+                          disabled={save.gold < outBulk.totalCost}
+                          onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'outputLevel')}
+                          data-testid="upgrade-output-btn"
+                        >
+                          <span>
+                            {selectedDef.id === 'lounge'
+                              ? copy.diningOutputBtn
+                              : copy.upgradeOutputBtn}{' '}
+                            (+{outBulk.count})
+                          </span>
+                          <b>{formatNumber(outBulk.totalCost)} G</b>
+                        </button>
+                      )}
+
+                      {selectedDef.id !== 'admissions' && selectedDef.id !== 'lounge' && (
+                        <button
+                          type="button"
+                          className="action-btn secondary"
+                          disabled={save.gold < examBulk.totalCost}
+                          onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'examLevel')}
+                        >
+                          <span>
+                            {copy.upgradeExamBtn} (+{examBulk.count})
+                          </span>
+                          <b>{formatNumber(examBulk.totalCost)} G</b>
+                        </button>
+                      )}
+
+                      {selectedDef.id === 'lounge' && (
+                        <button
+                          type="button"
+                          className="action-btn gold span-2"
+                          data-testid="dining-menu-shortcut-btn"
+                          onClick={() => {
+                            academyAudio.playClick();
+                            setSelectedRoom(null);
+                            setActiveTab('snackbar');
+                          }}
+                        >
+                          {copy.diningMenuShortcutBtn}
+                        </button>
+                      )}
                     </>
                   );
                 })()}

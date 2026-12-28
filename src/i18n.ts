@@ -39,6 +39,17 @@ export interface UiCopy {
   swiftShoesUpgradeBtn: string;
   swiftShoesMaxed: string;
   upgradeCounterBtn: string;
+  admCounterLabel: string;
+  admSpeedLabel: string;
+  admSpeedBtn: string;
+  diningTableLabel: string;
+  diningSpeedLabel: string;
+  diningOutputLabel: string;
+  diningAddTableBtn: string;
+  diningSpeedBtn: string;
+  diningOutputBtn: string;
+  diningMenuShortcutBtn: string;
+  queueWarnBanner: string;
   facultyIdleBadge: string;
   overclockActive: string;
   examCharmActive: string;
@@ -171,7 +182,18 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     swiftShoesDesc: '永久提升全校哈基米步速（每級 +15%，最高 Lv.10）',
     swiftShoesUpgradeBtn: '強化迅捷鞋',
     swiftShoesMaxed: '已達最高星光極速！',
-    upgradeCounterBtn: '增設報到櫃檯',
+    upgradeCounterBtn: '增設櫃檯',
+    admCounterLabel: '報到櫃檯',
+    admSpeedLabel: '報到處理速度',
+    admSpeedBtn: '加快報到速度',
+    diningTableLabel: '用餐餐桌',
+    diningSpeedLabel: '用餐速度',
+    diningOutputLabel: '餐點收益',
+    diningAddTableBtn: '增設餐桌',
+    diningSpeedBtn: '加快用餐速度',
+    diningOutputBtn: '升級餐點收益',
+    diningMenuShortcutBtn: '🍜 升級食堂餐點',
+    queueWarnBanner: '⚠️ 排隊擁擠中！建議增設櫃檯／餐桌或提升速度',
     facultyIdleBadge: '閒置待命',
     overclockActive: '⚡ GPU 2× 超頻中',
     examCharmActive: '🛡️ 評測 100% 必過',
@@ -339,7 +361,18 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     swiftShoesDesc: 'Permanently boosts walking speed for all Gemini cats (+15%/lv, max Lv.10)',
     swiftShoesUpgradeBtn: 'Upgrade Swift Shoes',
     swiftShoesMaxed: 'Max Starlight Velocity!',
-    upgradeCounterBtn: 'Add Check-in Counter',
+    upgradeCounterBtn: 'Add Counter',
+    admCounterLabel: 'Check-in Counters',
+    admSpeedLabel: 'Check-in Speed',
+    admSpeedBtn: 'Speed Up Check-in',
+    diningTableLabel: 'Dining Tables',
+    diningSpeedLabel: 'Dining Speed',
+    diningOutputLabel: 'Meal Revenue',
+    diningAddTableBtn: 'Add Dining Table',
+    diningSpeedBtn: 'Boost Dining Speed',
+    diningOutputBtn: 'Upgrade Meal Yield',
+    diningMenuShortcutBtn: '🍜 Upgrade Dining Menu',
+    queueWarnBanner: '⚠️ Queue congested! Add counters/tables or boost speed',
     facultyIdleBadge: 'Idle',
     overclockActive: '⚡ GPU 2× Overclock',
     examCharmActive: '🛡️ 100% Exam Charm',
@@ -507,7 +540,18 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     swiftShoesDesc: '全生徒の歩行速度を恒久強化（Lv毎に+15%、最大Lv.10）',
     swiftShoesUpgradeBtn: 'シューズを強化',
     swiftShoesMaxed: '最速スターライト達成！',
-    upgradeCounterBtn: '受付カウンター増設',
+    upgradeCounterBtn: 'カウンター増設',
+    admCounterLabel: '受付カウンター',
+    admSpeedLabel: '受付処理速度',
+    admSpeedBtn: '受付を高速化',
+    diningTableLabel: '食事テーブル',
+    diningSpeedLabel: '食事スピード',
+    diningOutputLabel: '料理収益',
+    diningAddTableBtn: 'テーブル増設',
+    diningSpeedBtn: '食事を高速化',
+    diningOutputBtn: '料理収益を強化',
+    diningMenuShortcutBtn: '🍜 食堂メニュー強化',
+    queueWarnBanner: '⚠️ 行列混雑中！カウンター・席の増設や高速化をおすすめします',
     facultyIdleBadge: '待機中 (Idle)',
     overclockActive: '⚡ GPU 2倍発動中',
     examCharmActive: '🛡️ 試験100%合格中',

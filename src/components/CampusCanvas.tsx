@@ -454,7 +454,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           (o) => o.id !== st.id && o.roomId === roomId && o.stage === 'queuing'
         );
         const qIdx = qPeers.length;
-        const qSlot = getRoomQueueSlot(room, qIdx);
+        const qSlot = getRoomQueueSlot(room, qIdx, cap);
         st.seatIndex = -1;
         st.queueSlotIndex = qIdx;
         st.waitSec = 0;
@@ -464,12 +464,15 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       }
 
       const seat = room.seatSlots[freeIdx % room.seatSlots.length];
-      // Stand/sit cleanly at front edge of desk/counter (+0.35, +0.35) so Painter Sort puts student in front!
-      const standTarget = { gx: seat.gx + 0.35, gy: seat.gy + 0.35 };
+      // Admissions counters face SW along the NE back wall; students stand in front (+0.0, +0.75) facing NE!
+      const standTarget =
+        room.kind === 'admissions'
+          ? { gx: seat.gx, gy: seat.gy + 0.75 }
+          : { gx: seat.gx + 0.35, gy: seat.gy + 0.35 };
       st.seatIndex = freeIdx;
       st.queueSlotIndex = undefined;
       st.waitSec = 0;
-      const gridPath = findGridPath({ gx: st.gx, gy: st.gy }, seat);
+      const gridPath = findGridPath({ gx: st.gx, gy: st.gy }, { gx: Math.round(seat.gx), gy: Math.round(standTarget.gy) });
       if (gridPath.length > 0) {
         gridPath[gridPath.length - 1] = standTarget;
       } else {
@@ -482,18 +485,19 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     // Strict 1-tile-per-student non-overlapping physical queue slots (1.05 tile spacing!)
     const getRoomQueueSlot = (
       room: RoomDef,
-      queueIndex: number
+      queueIndex: number,
+      activeSeats = 1
     ): { gx: number; gy: number; faceDir: StudentAgent['dir'] } => {
       if (room.kind === 'admissions') {
-        // Neat check-in line right in front of the primary counter inside Admissions Hall, bending along aisle!
-        const c0 = room.seatSlots[0];
-        if (queueIndex < 3) {
-          return { gx: c0.gx + 0.35, gy: c0.gy + 1.45 + queueIndex * 1.05, faceDir: 'NW' };
-        }
+        // Exact 4 parallel SW-extending queue lanes matching each active NE-wall check-in counter!
+        const laneCount = Math.max(1, Math.min(activeSeats, room.seatSlots.length));
+        const lane = queueIndex % laneCount;
+        const depthIdx = Math.floor(queueIndex / laneCount);
+        const counter = room.seatSlots[lane];
         return {
-          gx: c0.gx + 0.35 - (queueIndex - 2) * 1.05,
-          gy: c0.gy + 1.45 + 2 * 1.05,
-          faceDir: 'E',
+          gx: counter.gx,
+          gy: counter.gy + 1.8 + depthIdx * 1.05,
+          faceDir: 'NE',
         };
       }
       const isSouthDoor = room.door.gy >= room.rect.y2;
@@ -792,7 +796,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           const qPeers = studentsRef.current.filter((o) => o.stage === 'queuing' && o.roomId === st.roomId);
           const mySlotIdx = Math.max(0, qPeers.findIndex((o) => o.id === st.id));
           st.queueSlotIndex = mySlotIdx;
-          const slot = getRoomQueueSlot(room, mySlotIdx);
+          const slot = getRoomQueueSlot(room, mySlotIdx, cap);
 
           if (currentActive < cap && mySlotIdx === 0) {
             // Front of line enters the room!
@@ -1056,7 +1060,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const bookshelfImg = spriteAnimator.getPropImage('bookshelf');
         const podiumImg = spriteAnimator.getPropImage('exam_podium');
 
-        // Grand Isometric 2:1 Diagonal Stone Archway at Foyer Entrance (gx=14, gy=26; 256x256, anchorX=135, anchorY=225 -> straddles boulevard cleanly!)
+        // Grand Isometric 2:1 Perpendicular Stone Archway at Foyer Entrance (gx=14, gy=26; 256x256, anchorX=120, anchorY=225 -> straddles NW->SE stone boulevard!)
         const archP = gridToIso(14, 26);
         if (isIsoVisible(archP.x, archP.y, 180)) {
           drawables.push({
@@ -1067,7 +1071,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 const ah = 164;
                 ctx.drawImage(
                   foyerArchImg,
-                  archP.x - aw * (135 / 256),
+                  archP.x - aw * (120 / 256),
                   archP.y - ah * (225 / 256),
                   aw,
                   ah
@@ -1292,8 +1296,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           const lecternImg = spriteAnimator.getPropImage('exam_podium');
 
           const decorSpots: Array<{ gx: number; gy: number; img: HTMLImageElement | null; sz: number }> = [
-            { gx: room.rect.x1 + 0.55, gy: room.rect.y1 + 0.45, img: wallBookshelfImg, sz: 42 },
-            { gx: room.rect.x2 - 0.55, gy: room.rect.y1 + 0.45, img: wallBookshelfImg, sz: 42 },
+            ...(room.kind === 'admissions' || room.id === 'lounge'
+              ? []
+              : [
+                  { gx: room.rect.x1 + 0.55, gy: room.rect.y1 + 0.45, img: wallBookshelfImg, sz: 42 },
+                  { gx: room.rect.x2 - 0.55, gy: room.rect.y1 + 0.45, img: wallBookshelfImg, sz: 42 },
+                ]),
             { gx: room.rect.x1 + 0.55, gy: room.rect.y2 - 0.55, img: pottedPlantImg, sz: 36 },
             { gx: room.rect.x2 - 0.55, gy: room.rect.y2 - 0.55, img: pottedPlantImg, sz: 36 },
           ];
@@ -1319,6 +1327,41 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             });
           }
 
+          // Arcane Dining Hall (lounge): L-shaped open Kitchen soup stalls along the NE back wall + idle Chef NPCs!
+          if (room.id === 'lounge') {
+            const kitchenImg = spriteAnimator.getPropImage('kitchen_stall') ?? spriteAnimator.getArchImage('prop_welcome_counter');
+            const stalls: Array<{ gx: number; gy: number; chef: CatVariantId }> = [
+              { gx: 26.2, gy: 29.0, chef: 'helium' },
+              { gx: 40.5, gy: 29.0, chef: 'argon' },
+            ];
+            for (const stl of stalls) {
+              const cp = gridToIso(stl.gx - 0.35, stl.gy - 0.25);
+              if (isIsoVisible(cp.x, cp.y, 90)) {
+                drawables.push({
+                  depth: computePainterDepth(stl.gx - 0.35, stl.gy - 0.25, -4),
+                  draw: () => {
+                    ctx.save();
+                    ctx.translate(cp.x, cp.y);
+                    spriteAnimator.drawStudent(ctx, stl.chef, 'SE', 0, false, 'idle', 40);
+                    ctx.restore();
+                  },
+                });
+              }
+              if (kitchenImg) {
+                const sp = gridToIso(stl.gx, stl.gy);
+                if (isIsoVisible(sp.x, sp.y, 130)) {
+                  drawables.push({
+                    depth: computePainterDepth(stl.gx, stl.gy, -1),
+                    draw: () => {
+                      const sz = 104;
+                      ctx.drawImage(kitchenImg, sp.x - sz * (96 / 192), sp.y - sz * (182 / 192), sz, sz);
+                    },
+                  });
+                }
+              }
+            }
+          }
+
           const propKeyMap: Record<RoomDef['propKind'], string> = {
             reception: 'desk',
             desk: 'desk',
@@ -1326,31 +1369,33 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             golem: 'golem_bench',
             cauldron: 'cauldron',
             exam_desk: 'exam_podium',
-            bed_snack: 'dorm_bed',
+            bed_snack: 'dining_table',
             portal: 'prod_portal',
             bookshelf: 'bookshelf',
           };
           const propImg =
             room.propKind === 'reception'
               ? spriteAnimator.getArchImage('prop_welcome_counter') ?? spriteAnimator.getPropImage('desk')
-              : spriteAnimator.getPropImage(propKeyMap[room.propKind]);
+              : room.id === 'lounge'
+                ? spriteAnimator.getPropImage('dining_table') ?? spriteAnimator.getPropImage('desk')
+                : spriteAnimator.getPropImage(propKeyMap[room.propKind]);
 
           for (let i = 0; i < Math.min(stats.seats, room.seatSlots.length); i++) {
             const slot = room.seatSlots[i];
             const p = gridToIso(slot.gx, slot.gy);
             if (!isIsoVisible(p.x, p.y, 100)) continue;
 
-            // Admissions Hall: cute Receptionist standing calmly behind EVERY upgraded registration counter (action='idle'!)
+            // Admissions Hall: cute Receptionist standing calmly BEHIND each NE-wall counter facing SW (action='idle'!)
             if (room.kind === 'admissions') {
-              const staffPos = gridToIso(slot.gx - 0.32, slot.gy - 0.32);
+              const staffPos = gridToIso(slot.gx, slot.gy - 0.65);
               const staffVariants: CatVariantId[] = ['neon', 'argon', 'helium', 'starlight'];
               const staffVar = staffVariants[i % staffVariants.length];
               drawables.push({
-                depth: computePainterDepth(slot.gx - 0.32, slot.gy - 0.32, -2),
+                depth: computePainterDepth(slot.gx, slot.gy - 0.65, -3),
                 draw: () => {
                   ctx.save();
                   ctx.translate(staffPos.x, staffPos.y);
-                  spriteAnimator.drawStudent(ctx, staffVar, 'SE', 0, false, 'idle', 40);
+                  spriteAnimator.drawStudent(ctx, staffVar, 'SW', 0, false, 'idle', 40);
                   ctx.restore();
                 },
               });
@@ -1366,7 +1411,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                     const pulse = 1 + Math.sin(nowSec * 3.5 + slot.gx) * 0.04;
                     const sz = 78 * pulse;
                     ctx.drawImage(propImg, -sz / 2, -sz + 14, sz, sz);
-                  } else if (room.propKind === 'reception') {
+                  } else if (room.propKind === 'reception' || room.id === 'lounge') {
                     const sz = 54;
                     ctx.drawImage(propImg, -sz / 2, -sz + 12, sz, sz);
                   } else {

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "2.4",
+  "schemaVersion": "2.5",
   "directions": [
     "S",
     "SW",
@@ -157,6 +157,20 @@
       "file": "tiles/prop_hedge_flower.png",
       "w": 128,
       "h": 128
+    },
+    "dining_table": {
+      "file": "tiles/prop_dining_table.png",
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 120
+    },
+    "kitchen_stall": {
+      "file": "tiles/prop_kitchen_stall.png",
+      "w": 192,
+      "h": 192,
+      "anchorX": 96,
+      "anchorY": 182
     }
   },
   "arch": {
@@ -214,10 +228,10 @@
         "file": "arch/prop_foyer_arch.png",
         "w": 256,
         "h": 256,
-        "anchorX": 135,
+        "anchorX": 120,
         "anchorY": 225,
-        "orientation": "isometric-ne",
-        "slope": 0.5
+        "orientation": "isometric-nw",
+        "slope": -0.5
       },
       "potted_plant": {
         "file": "arch/prop_potted_plant.png",

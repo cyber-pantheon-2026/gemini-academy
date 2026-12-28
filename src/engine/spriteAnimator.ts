@@ -136,6 +136,8 @@ export class SpriteAnimator {
       magic_tree_1: './assets/tiles/prop_magic_tree_1.png',
       magic_tree_2: './assets/tiles/prop_magic_tree_2.png',
       hedge_flower: './assets/tiles/prop_hedge_flower.png',
+      dining_table: './assets/tiles/prop_dining_table.png',
+      kitchen_stall: './assets/tiles/prop_kitchen_stall.png',
     };
     for (const [key, src] of Object.entries(directProps)) {
       const img = new Image();
