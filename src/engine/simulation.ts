@@ -394,6 +394,17 @@ export interface ComputedRoomStats {
   assignedFaculty: FacultyId | null;
 }
 
+export function getDiningStallCount(save: AcademySave): number {
+  const lvl = save.rooms.lounge?.stallLevel ?? 1;
+  return Math.max(1, Math.min(4, Math.floor(lvl)));
+}
+
+export function getNextDiningStallCost(save: AcademySave): number {
+  const current = getDiningStallCount(save);
+  if (current >= 4) return 0;
+  return Math.round(850 * Math.pow(4.2, current - 1));
+}
+
 export function getRoomStats(
   save: AcademySave,
   id: RoomId,

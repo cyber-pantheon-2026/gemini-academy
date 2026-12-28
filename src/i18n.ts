@@ -131,6 +131,21 @@ export interface UiCopy {
   reviewToastGrad: string;
   reviewToastAngry: string;
   reviewToastGone: string;
+  diningStallLabel: string;
+  diningAddStallBtn: string;
+  diningStallMax: string;
+  settingsBtn: string;
+  settingsTitle: string;
+  settingsLangTitle: string;
+  settingsAudioTitle: string;
+  settingsCloudTitle: string;
+  settingsDebugTitle: string;
+  settingsDebugDesc: string;
+  settingsDebugPlaceholder: string;
+  settingsDebugEnableBtn: string;
+  settingsDebugDisableBtn: string;
+  settingsDebugActive: string;
+  settingsDebugWrongKey: string;
   roomGuides: Record<'admissions' | 'lounge' | 'training' | 'exam' | 'production', { role: string; mech: string; tip: string }>;
   snackBarTotalRate: string;
   recipeUnlockBtn: string;
@@ -353,6 +368,21 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     reviewToastGrad: '🎓 「{name}」已經光榮畢業離開學院囉！',
     reviewToastAngry: '💢 「{name}」因為排隊等太久已氣憤退學離校！',
     reviewToastGone: '🐾 「{name}」目前已不在學院地圖上。',
+    diningStallLabel: '餐點攤位',
+    diningAddStallBtn: '增設餐點攤位 (+1)',
+    diningStallMax: '攤位已滿 (4/4)',
+    settingsBtn: '設定',
+    settingsTitle: '學院設定中心',
+    settingsLangTitle: '🌐 顯示語言',
+    settingsAudioTitle: '🎵 音樂與音效',
+    settingsCloudTitle: '☁️ 存檔與雲端同步',
+    settingsDebugTitle: '🧪 Beta Debug Mode',
+    settingsDebugDesc: '僅供 Beta 測試使用：輸入測試密鑰啟用無限金幣與鑽石，隨時可一鍵關閉恢復正常數值。',
+    settingsDebugPlaceholder: '請輸入測試密鑰…',
+    settingsDebugEnableBtn: '啟用 Debug',
+    settingsDebugDisableBtn: '關閉 Debug Mode（恢復正常數值）',
+    settingsDebugActive: '✅ Debug Mode 啟用中（金幣與鑽石無限！）',
+    settingsDebugWrongKey: '❌ 測試密鑰不正確！',
     roomGuides: {
       admissions: {
         role: '所有新生哈基米進入魔法學院的第一站！在報到櫃台領取星光入學許可後，將自動分流至魔法食堂補充體力或前往魔導教室開始修課。',
@@ -636,6 +666,21 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     reviewToastGrad: '🎓 "{name}" has proudly graduated and left the academy!',
     reviewToastAngry: '💢 "{name}" got fed up with the queue and walked out!',
     reviewToastGone: '🐾 "{name}" is no longer on the campus map.',
+    diningStallLabel: 'Food Stalls',
+    diningAddStallBtn: 'Add Food Stall (+1)',
+    diningStallMax: 'Stalls Maxed (4/4)',
+    settingsBtn: 'Settings',
+    settingsTitle: 'Academy Settings Center',
+    settingsLangTitle: '🌐 Display Language',
+    settingsAudioTitle: '🎵 Music & Audio',
+    settingsCloudTitle: '☁️ Save & Cloud Sync',
+    settingsDebugTitle: '🧪 Beta Debug Mode',
+    settingsDebugDesc: 'Beta testing only: enter key to unlock infinite Gold & Gems. Toggle off anytime to restore your normal balance.',
+    settingsDebugPlaceholder: 'Enter debug key…',
+    settingsDebugEnableBtn: 'Enable Debug',
+    settingsDebugDisableBtn: 'Disable Debug Mode (Restore Save)',
+    settingsDebugActive: '✅ Debug Mode Active (Infinite Gold & Gems!)',
+    settingsDebugWrongKey: '❌ Invalid debug key!',
     roomGuides: {
       admissions: {
         role: 'First stop for every incoming Gemini freshman! After receiving a Starlight Permit at the check-in desk, students flow naturally into the Dining Hall or Training Classrooms.',
@@ -919,6 +964,21 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     reviewToastGrad: '🎓 「{name}」は立派に卒業して学院を旅立ちました！',
     reviewToastAngry: '💢 「{name}」は待ちくたびれて怒って退学しました！',
     reviewToastGone: '🐾 「{name}」は現在マップ上にいません。',
+    diningStallLabel: '屋台数',
+    diningAddStallBtn: '屋台を増設 (+1)',
+    diningStallMax: '屋台上限 (4/4)',
+    settingsBtn: '設定',
+    settingsTitle: '学院設定センター',
+    settingsLangTitle: '🌐 表示言語',
+    settingsAudioTitle: '🎵 音楽・サウンド',
+    settingsCloudTitle: '☁️ セーブ＆クラウド同期',
+    settingsDebugTitle: '🧪 Beta Debug Mode',
+    settingsDebugDesc: 'Betaテスト専用：キー入力でゴールド＆ダイヤ無限。いつでもオフにして元の数値へ戻せます。',
+    settingsDebugPlaceholder: 'テストキーを入力…',
+    settingsDebugEnableBtn: '有効化',
+    settingsDebugDisableBtn: 'Debug Modeをオフ（通常値に戻す）',
+    settingsDebugActive: '✅ Debug Mode稼働中（ゴールド＆ダイヤ無限！）',
+    settingsDebugWrongKey: '❌ テストキーが違います！',
     roomGuides: {
       admissions: {
         role: '新入生ハキミ猫が最初に訪れる受付ホール！入学許可を受け取ると、魔法食堂や各魔導教室へ自動的に向かいます。',

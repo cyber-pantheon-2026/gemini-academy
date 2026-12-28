@@ -300,6 +300,7 @@ export interface RoomProgress {
   seatLevel: number;
   speedLevel: number;
   examLevel: number;
+  stallLevel?: number;
 }
 
 export interface AudioSettings {

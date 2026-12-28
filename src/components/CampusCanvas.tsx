@@ -20,6 +20,7 @@ import {
   formatNumber,
   getAssignedFacultyForRoom,
   getCampusPopulationCap,
+  getDiningStallCount,
   getExamPassRate,
   getRelicBonuses,
   getRoomStats,
@@ -79,6 +80,13 @@ function createRadialGlowSprite(innerColor: string, midColor: string): HTMLCanva
 
 const WARM_GLOW_SPRITE = createRadialGlowSprite('rgba(255, 224, 145, 0.92)', 'rgba(255, 168, 76, 0.36)');
 const STAR_GLOW_SPRITE = createRadialGlowSprite('rgba(165, 228, 255, 0.88)', 'rgba(139, 92, 246, 0.34)');
+
+const DINING_STALL_SLOTS: Array<{ gx: number; gy: number; chef: StaffId }> = [
+  { gx: 26.2, gy: 29.0, chef: 'minimax' },
+  { gx: 40.5, gy: 29.0, chef: 'doubao' },
+  { gx: 30.2, gy: 29.0, chef: 'kimi' },
+  { gx: 37.2, gy: 29.0, chef: 'qwen' },
+];
 
 export const MIN_ZOOM = 0.22;
 export const MAX_ZOOM = 3.2;
@@ -628,11 +636,13 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       st.waitSec = 0;
 
       if (isDoubleBench) {
-        // Full Dining Flow: first walk to one of the 2 Kitchen Soup Stalls to order (~1.5s), THEN sit at assigned double-bench table!
+        // Full Dining Flow: walk to one of the active Kitchen Soup Stalls (1..4 upgradeable!) -> order -> sit at double-bench table!
         st.benchSide = (freeIdx % 2) as 0 | 1;
         st.diningPhase = 'ordering';
         st.orderProgress = 0;
-        const stallTarget = freeIdx % 2 === 0 ? { gx: 26.2, gy: 29.9 } : { gx: 40.5, gy: 29.9 };
+        const activeStallCount = getDiningStallCount(s);
+        const chosenStall = DINING_STALL_SLOTS[freeIdx % activeStallCount];
+        const stallTarget = { gx: chosenStall.gx, gy: chosenStall.gy + 0.9 };
         const gridPath = findGridPath({ gx: st.gx, gy: st.gy }, { gx: Math.round(stallTarget.gx), gy: Math.round(stallTarget.gy) });
         if (gridPath.length > 0) gridPath[gridPath.length - 1] = stallTarget;
         else gridPath.push(stallTarget);
@@ -1052,7 +1062,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
 
         // Dining Hall 2-Step Flow: ordering at Kitchen Stall (~1.5s) -> walk to double-bench Dining Table -> eat Ramen!
         if (st.stage === 'resting' && st.roomId === 'lounge' && st.diningPhase === 'ordering') {
-          st.orderProgress = (st.orderProgress || 0) + dt / 1.5;
+          const stallSpeedMult = 1 + (getDiningStallCount(s) - 1) * 0.25;
+          st.orderProgress = (st.orderProgress || 0) + (dt * stallSpeedMult) / 1.5;
           if (st.orderProgress >= 1) {
             st.diningPhase = 'eating';
             const room = ROOM_MAP.lounge;
@@ -1829,7 +1840,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             const bulletinImg = spriteAnimator.getArchImage('prop_bulletin_ne') ?? spriteAnimator.getPropImage('bulletin_ne');
             const benchImg = spriteAnimator.getPropImage('plaza_bench') ?? spriteAnimator.getArchImage('prop_plaza_bench');
 
-            // NE back wall (behind the 4 reception counters — strictly zero queue blocking!)
+            // NE back wall (behind the 4 reception counters — horizontally mirrored ctx.scale(-1,1) so backs sit 100% FLUSH against NE brick wall!)
             if (cabinetImg) {
               const cp = gridToIso(room.rect.x1 + 1.4, room.rect.y1 - 0.1);
               if (isIsoVisible(cp.x, cp.y, 100)) {
@@ -1840,7 +1851,11 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                   draw: () => {
                     const w = 64;
                     const h = cabinetImg.naturalWidth > 0 ? w * (cabinetImg.naturalHeight / cabinetImg.naturalWidth) : 64;
-                    ctx.drawImage(cabinetImg, cp.x - w / 2, cp.y - h + 14, w, h);
+                    ctx.save();
+                    ctx.translate(cp.x, cp.y - h + 14);
+                    ctx.scale(-1, 1);
+                    ctx.drawImage(cabinetImg, -w / 2, 0, w, h);
+                    ctx.restore();
                   },
                 });
               }
@@ -1855,7 +1870,11 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                   draw: () => {
                     const w = 72;
                     const h = coffeeImg.naturalWidth > 0 ? w * (coffeeImg.naturalHeight / coffeeImg.naturalWidth) : 72;
-                    ctx.drawImage(coffeeImg, bp.x - w / 2, bp.y - h + 14, w, h);
+                    ctx.save();
+                    ctx.translate(bp.x, bp.y - h + 14);
+                    ctx.scale(-1, 1);
+                    ctx.drawImage(coffeeImg, -w / 2, 0, w, h);
+                    ctx.restore();
                   },
                 });
               }
@@ -2000,13 +2019,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             });
           }
 
-          // Arcane Dining Hall (lounge): L-shaped open Kitchen soup stalls + VISIBLE Chinese AI Girl Chefs (MiniMax & Doubao at front serving counter!)
+          // Arcane Dining Hall (lounge): Upgradeable 1 -> 4 Kitchen soup stalls + Chinese AI Girl Chefs (MiniMax, Doubao, Kimi, Qwen)!
           if (room.id === 'lounge') {
             const kitchenImg = spriteAnimator.getPropImage('kitchen_stall') ?? spriteAnimator.getArchImage('prop_welcome_counter');
-            const stalls: Array<{ gx: number; gy: number; chef: StaffId }> = [
-              { gx: 26.2, gy: 29.0, chef: 'minimax' },
-              { gx: 40.5, gy: 29.0, chef: 'doubao' },
-            ];
+            const stalls = DINING_STALL_SLOTS.slice(0, getDiningStallCount(s));
             for (const stl of stalls) {
               const servingNow = studentsRef.current.some(
                 (st) => st.roomId === 'lounge' && st.diningPhase === 'ordering' && Math.hypot(st.gx - stl.gx, st.gy - stl.gy) < 2.2
@@ -2774,9 +2790,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           const rcx = (room.rect.x1 + room.rect.x2) / 2;
           const rcy = (room.rect.y1 + room.rect.y2) / 2;
           if (room.id === 'lounge') {
-            drawGlow(26.2, 28.5, 78, 'warm', 0.55);
-            drawGlow(40.5, 28.5, 78, 'warm', 0.55);
-            drawGlow(33.5, 31.5, 84, 'warm', 0.52);
+            for (const stl of DINING_STALL_SLOTS.slice(0, getDiningStallCount(s))) {
+              drawGlow(stl.gx, stl.gy - 0.5, 76, 'warm', 0.55);
+            }
+            drawGlow(33.5, 31.5, 84, 'warm', 0.5);
           } else if (room.kind === 'admissions') {
             drawGlow(room.rect.x1 + 0.3, room.rect.y1 + 0.4, 72, 'warm', 0.85);
             drawGlow(room.rect.x2 - 0.3, room.rect.y1 + 0.4, 72, 'warm', 0.85);

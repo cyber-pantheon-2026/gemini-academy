@@ -439,7 +439,7 @@ export const ROOMS: RoomDef[] = [
     id: 'admissions',
     wingId: 'core',
     kind: 'admissions',
-    rect: { x1: 23, y1: 18, x2: 33, y2: 24 },
+    rect: { x1: 23, y1: 18, x2: 34, y2: 24 },
     door: { gx: 28, gy: 25 },
     lectern: { gx: 28, gy: 19 },
     // 4 check-in counters lined neatly along the NE back wall (matching user's red-blue diagram!)

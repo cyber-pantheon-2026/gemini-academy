@@ -14,6 +14,7 @@ import {
   Play,
   Repeat,
   Repeat1,
+  Settings,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -58,6 +59,8 @@ import {
   getCampusPopulationCap,
   getDailyQuestProgress,
   getDailyQuestsForDate,
+  getDiningStallCount,
+  getNextDiningStallCost,
   getEconomyRates,
   getEndlessTierGems,
   getEndlessTierTarget,
@@ -146,6 +149,11 @@ export default function App() {
   const [roomQueues, setRoomQueues] = useState<Partial<Record<RoomId, number>>>({});
   const [campusPop, setCampusPop] = useState(0);
   const [reviewsOpen, setReviewsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [debugMode, setDebugMode] = useState(false);
+  const [debugSnapshot, setDebugSnapshot] = useState<{ gold: number; gems: number } | null>(null);
+  const [debugKeyInput, setDebugKeyInput] = useState('');
+  const [debugError, setDebugError] = useState(false);
   const [infoModalRoomId, setInfoModalRoomId] = useState<RoomId | null>(null);
   const [followStudent, setFollowStudent] = useState<{ id: number; codeName: string } | null>(null);
   const [focusStudentReq, setFocusStudentReq] = useState<{
@@ -230,6 +238,18 @@ export default function App() {
       window.removeEventListener('keydown', unlockAutoplay);
     };
   }, []);
+
+  // Keep Gold & Gems infinite while Beta Debug Mode is active (never depletes on any purchase!)
+  useEffect(() => {
+    if (!debugMode) return;
+    if (save.gold < 999_999_999_000 || save.gems < 999_000) {
+      setSave((prev) => ({
+        ...prev,
+        gold: 999_999_999_999,
+        gems: 999_999,
+      }));
+    }
+  }, [debugMode, save.gold, save.gems]);
 
   // Advance 12-min/day smooth auto-clock (1 game minute every 500ms = 2 game mins/real sec!)
   useEffect(() => {
@@ -570,6 +590,50 @@ export default function App() {
   const handleStopFollow = useCallback(() => {
     setFollowStudent(null);
   }, []);
+
+  const handleUpgradeDiningStall = () => {
+    const current = getDiningStallCount(save);
+    if (current >= 4) return;
+    const cost = getNextDiningStallCost(save);
+    if (!debugMode && save.gold < cost) return;
+    academyAudio.playUpgrade();
+    setSave((prev) => ({
+      ...prev,
+      gold: debugMode ? prev.gold : prev.gold - cost,
+      totalUpgradesBought: (prev.totalUpgradesBought || 0) + 1,
+      rooms: {
+        ...prev.rooms,
+        lounge: {
+          ...prev.rooms.lounge,
+          stallLevel: Math.min(4, (prev.rooms.lounge?.stallLevel ?? 1) + 1),
+        },
+      },
+      updatedAt: Date.now(),
+    }));
+  };
+
+  const handleEnableDebug = () => {
+    if (debugKeyInput.trim() === 'testing') {
+      academyAudio.playUpgrade();
+      setDebugError(false);
+      setDebugSnapshot({ gold: save.gold, gems: save.gems });
+      setDebugMode(true);
+      setSave((prev) => ({ ...prev, gold: 999_999_999_999, gems: 999_999 }));
+      setDebugKeyInput('');
+      showToast(copy.settingsDebugActive);
+    } else {
+      setDebugError(true);
+    }
+  };
+
+  const handleDisableDebug = () => {
+    academyAudio.playClick();
+    setDebugMode(false);
+    if (debugSnapshot) {
+      setSave((prev) => ({ ...prev, gold: debugSnapshot.gold, gems: debugSnapshot.gems }));
+    }
+    setDebugSnapshot(null);
+  };
 
   // Room unlock & exponential bulk upgrades
   const handleUnlockRoom = (id: RoomId) => {
@@ -1013,7 +1077,7 @@ export default function App() {
         <div className="hud-resources" data-testid="hud-resources">
           <div className="res-pill gold" data-testid="hud-gold">
             <Coins size={15} />
-            <strong>{formatNumber(save.gold)}</strong>
+            <strong>{debugMode ? '∞' : formatNumber(save.gold)}</strong>
             <span className="res-rate">
               +{formatNumber(rates.totalGoldPerSec)}
               {copy.perSec}
@@ -1021,8 +1085,13 @@ export default function App() {
           </div>
           <div className="res-pill gems" data-testid="hud-gems">
             <Gem size={15} />
-            <strong>{formatNumber(save.gems)}</strong>
+            <strong>{debugMode ? '∞' : formatNumber(save.gems)}</strong>
           </div>
+          {debugMode && (
+            <span className="debug-badge-pill" data-testid="debug-active-pill">
+              🧪 DEBUG
+            </span>
+          )}
           <div className="res-pill grads" data-testid="hud-grads">
             <GraduationCap size={15} />
             <strong>{formatNumber(save.totalGraduates)}</strong>
@@ -1066,43 +1135,18 @@ export default function App() {
 
           <button
             type="button"
-            className={`hud-icon-btn ${isPlayingBgm ? 'is-playing' : ''}`}
+            className="hud-icon-btn"
             onClick={() => {
               academyAudio.playClick();
-              setMusicOpen(true);
+              setSettingsOpen(true);
             }}
-            data-testid="music-btn"
+            data-testid="settings-btn"
+            aria-label={copy.settingsTitle}
+            title={copy.settingsTitle}
           >
-            <Music size={15} />
-            <span className="hide-mobile">{copy.musicBtn}</span>
+            <Settings size={16} />
+            <span className="hide-mobile">{copy.settingsBtn}</span>
           </button>
-
-          <button
-            type="button"
-            className={`hud-icon-btn ${driveToken ? 'is-connected' : ''}`}
-            onClick={() => setCloudOpen(true)}
-            data-testid="cloud-btn"
-          >
-            <Cloud size={15} />
-            <span className="hide-mobile">{copy.cloudBtn}</span>
-          </button>
-
-          <div className="locale-switch" role="group" aria-label="Language">
-            {(['zh-TW', 'en', 'ja'] as Locale[]).map((loc) => (
-              <button
-                key={loc}
-                type="button"
-                className={locale === loc ? 'is-active' : ''}
-                data-testid={`locale-${loc}`}
-                onClick={() => {
-                  academyAudio.playClick();
-                  setSave((p) => ({ ...p, locale: loc }));
-                }}
-              >
-                {loc === 'zh-TW' ? '繁' : loc === 'en' ? 'EN' : '日'}
-              </button>
-            ))}
-          </div>
         </div>
       </header>
 
@@ -1565,6 +1609,12 @@ export default function App() {
                     <strong>{formatNumber(selectedStats.outputGold)} G</strong>
                   </div>
                 )}
+                {selectedDef.id === 'lounge' && (
+                  <div className="stat-card">
+                    <span>🍜 {copy.diningStallLabel}</span>
+                    <strong>{getDiningStallCount(save)} / 4</strong>
+                  </div>
+                )}
                 {selectedDef.id !== 'admissions' && selectedDef.id !== 'lounge' && (
                   <div className="stat-card">
                     <span>{copy.examBonusLabel}</span>
@@ -1614,6 +1664,24 @@ export default function App() {
                   );
                   return (
                     <>
+                      {selectedDef.id === 'lounge' && (() => {
+                        const stallsNow = getDiningStallCount(save);
+                        const stallCost = getNextDiningStallCost(save);
+                        const maxed = stallsNow >= 4;
+                        return (
+                          <button
+                            type="button"
+                            className="action-btn gold"
+                            disabled={maxed || (!debugMode && save.gold < stallCost)}
+                            onClick={handleUpgradeDiningStall}
+                            data-testid="upgrade-dining-stall-btn"
+                          >
+                            <span>{maxed ? copy.diningStallMax : copy.diningAddStallBtn}</span>
+                            {!maxed && <b>{formatNumber(stallCost)} G</b>}
+                          </button>
+                        );
+                      })()}
+
                       <button
                         type="button"
                         className="action-btn primary"
@@ -2856,6 +2924,139 @@ export default function App() {
               >
                 {copy.resetProgressBtn}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* v2.9.1 Unified Settings Center Modal Popup (Language + Audio + Cloud Save + Beta Debug Mode) */}
+      {settingsOpen && (
+        <div
+          className="modal-backdrop"
+          data-testid="settings-modal"
+          onClick={() => setSettingsOpen(false)}
+        >
+          <div className="modal-card settings-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>⚙️ {copy.settingsTitle}</h3>
+              <button
+                type="button"
+                className="close-x-btn"
+                data-testid="settings-close-btn"
+                onClick={() => setSettingsOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* 1. Language Switcher */}
+            <div className="settings-section">
+              <div className="settings-section-head">{copy.settingsLangTitle}</div>
+              <div className="settings-row">
+                {(['zh-TW', 'en', 'ja'] as Locale[]).map((loc) => (
+                  <button
+                    key={loc}
+                    type="button"
+                    className={`action-btn compact ${locale === loc ? 'gold' : ''}`}
+                    data-testid={`locale-${loc}`}
+                    onClick={() => {
+                      academyAudio.playClick();
+                      setSave((p) => ({ ...p, locale: loc }));
+                    }}
+                  >
+                    {loc === 'zh-TW' ? '繁體中文' : loc === 'en' ? 'English' : '日本語'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 2. Music & Audio */}
+            <div className="settings-section">
+              <div className="settings-section-head">
+                <span>{copy.settingsAudioTitle}</span>
+              </div>
+              <div className="settings-row">
+                <button
+                  type="button"
+                  className="action-btn primary compact"
+                  data-testid="settings-open-music-btn"
+                  onClick={() => {
+                    academyAudio.playClick();
+                    setSettingsOpen(false);
+                    setMusicOpen(true);
+                  }}
+                >
+                  <Music size={14} /> {copy.musicBtn}
+                </button>
+              </div>
+            </div>
+
+            {/* 3. Save & Cloud Sync */}
+            <div className="settings-section">
+              <div className="settings-section-head">
+                <span>{copy.settingsCloudTitle}</span>
+              </div>
+              <div className="settings-row">
+                <button
+                  type="button"
+                  className="action-btn compact"
+                  data-testid="settings-open-cloud-btn"
+                  onClick={() => {
+                    academyAudio.playClick();
+                    setSettingsOpen(false);
+                    setCloudOpen(true);
+                  }}
+                >
+                  <Cloud size={14} /> {copy.cloudBtn}
+                </button>
+              </div>
+            </div>
+
+            {/* 4. Beta Debug Mode */}
+            <div className="settings-section">
+              <div className="settings-section-head">{copy.settingsDebugTitle}</div>
+              <p className="debug-desc">{copy.settingsDebugDesc}</p>
+              {debugMode ? (
+                <>
+                  <div className="debug-active-box">{copy.settingsDebugActive}</div>
+                  <button
+                    type="button"
+                    className="action-btn compact"
+                    data-testid="debug-disable-btn"
+                    onClick={handleDisableDebug}
+                  >
+                    {copy.settingsDebugDisableBtn}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="debug-input-row">
+                    <input
+                      type="password"
+                      className="debug-input"
+                      data-testid="debug-key-input"
+                      value={debugKeyInput}
+                      placeholder={copy.settingsDebugPlaceholder}
+                      onChange={(e) => {
+                        setDebugKeyInput(e.target.value);
+                        if (debugError) setDebugError(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleEnableDebug();
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="action-btn gold compact"
+                      data-testid="debug-enable-btn"
+                      onClick={handleEnableDebug}
+                    >
+                      {copy.settingsDebugEnableBtn}
+                    </button>
+                  </div>
+                  {debugError && <div className="debug-error-msg">{copy.settingsDebugWrongKey}</div>}
+                </>
+              )}
             </div>
           </div>
         </div>

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "2.8",
+  "schemaVersion": "2.9",
   "directions": [
     "S",
     "SW",
@@ -361,6 +361,31 @@
         "anchorY": 96,
         "wall": "NE",
         "slope": 0.5
+      },
+      "coffee_bar_ne": {
+        "file": "arch/prop_coffee_bar_ne.png",
+        "w": 192,
+        "h": 160,
+        "anchorX": 96,
+        "anchorY": 152,
+        "wall": "NE",
+        "facing": "SW"
+      },
+      "cabinet_ne": {
+        "file": "arch/prop_cabinet_ne.png",
+        "w": 160,
+        "h": 160,
+        "anchorX": 80,
+        "anchorY": 152,
+        "wall": "NE",
+        "facing": "SW"
+      },
+      "magic_lamp": {
+        "file": "arch/prop_magic_lamp.png",
+        "w": 96,
+        "h": 160,
+        "anchorX": 48,
+        "anchorY": 152
       }
     }
   },
