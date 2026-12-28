@@ -762,7 +762,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       for (const st of studentsRef.current) {
         if (st.stage === 'training' || st.stage === 'examining' || st.stage === 'resting' || st.stage === 'deploying') {
           activeInRoom[st.roomId] = (activeInRoom[st.roomId] || 0) + 1;
-        } else if (st.stage === 'queuing') {
+        } else if (st.stage === 'queuing' && st.path.length === 0 && (st.waitSec || 0) > 0) {
+          // ONLY count cats physically standing & waiting inside the room's queue line (NEVER cats still walking on the forest road!)
           queuedInRoom[st.roomId] = (queuedInRoom[st.roomId] || 0) + 1;
         }
       }
