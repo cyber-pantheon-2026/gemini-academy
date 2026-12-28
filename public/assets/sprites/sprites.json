@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "2.5",
+  "schemaVersion": "2.6",
   "directions": [
     "S",
     "SW",
@@ -39,7 +39,30 @@
       "helium": "sprites/student_helium_8dir.png",
       "argon": "sprites/student_argon_8dir.png"
     },
-    "walkStyle": "true-stride-4frame"
+    "walkStyle": "true-stride-4frame",
+    "poses": {
+      "frameW": 128,
+      "frameH": 128,
+      "cols": 4,
+      "rows": 1,
+      "sheetW": 512,
+      "sheetH": 128,
+      "footBaselineY": 122,
+      "frames": [
+        "study",
+        "eat_ramen",
+        "sleep",
+        "startled"
+      ],
+      "variants": {
+        "starlight": "sprites/student_starlight_poses.png",
+        "carbon": "sprites/student_carbon_poses.png",
+        "hydrogen": "sprites/student_hydrogen_poses.png",
+        "neon": "sprites/student_neon_poses.png",
+        "helium": "sprites/student_helium_poses.png",
+        "argon": "sprites/student_argon_poses.png"
+      }
+    }
   },
   "teachers": {
     "frameW": 128,
@@ -115,8 +138,11 @@
     },
     "exam_podium": {
       "file": "tiles/prop_exam_podium.png",
-      "w": 128,
-      "h": 128
+      "w": 160,
+      "h": 160,
+      "anchorX": 80,
+      "anchorY": 152,
+      "facing": "SW"
     },
     "dorm_bed": {
       "file": "tiles/prop_dorm_bed.png",
@@ -171,6 +197,38 @@
       "h": 192,
       "anchorX": 96,
       "anchorY": 182
+    },
+    "bookshelf_ne": {
+      "file": "tiles/prop_bookshelf_ne.png",
+      "w": 160,
+      "h": 192,
+      "anchorX": 80,
+      "anchorY": 184,
+      "wall": "NE",
+      "facing": "SW"
+    },
+    "bookshelf_nw": {
+      "file": "tiles/prop_bookshelf_nw.png",
+      "w": 160,
+      "h": 192,
+      "anchorX": 80,
+      "anchorY": 184,
+      "wall": "NW",
+      "facing": "SE"
+    },
+    "potted_plant_2": {
+      "file": "tiles/prop_potted_plant_2.png",
+      "w": 128,
+      "h": 160,
+      "anchorX": 64,
+      "anchorY": 152
+    },
+    "potted_plant_3": {
+      "file": "tiles/prop_potted_plant_3.png",
+      "w": 128,
+      "h": 128,
+      "anchorX": 64,
+      "anchorY": 120
     }
   },
   "arch": {
@@ -242,11 +300,30 @@
       },
       "welcome_counter": {
         "file": "arch/prop_welcome_counter.png",
-        "w": 128,
-        "h": 128,
-        "anchorX": 64,
-        "anchorY": 122
+        "w": 160,
+        "h": 160,
+        "anchorX": 80,
+        "anchorY": 152,
+        "facing": "SW"
       }
+    }
+  },
+  "staff": {
+    "frameW": 128,
+    "frameH": 128,
+    "cols": 4,
+    "rows": 8,
+    "sheetW": 512,
+    "sheetH": 1024,
+    "footBaselineY": 122,
+    "anchorX": 64,
+    "anchorY": 122,
+    "fps": 7,
+    "roster": {
+      "kimi": "sprites/staff_kimi_8dir.png",
+      "qwen": "sprites/staff_qwen_8dir.png",
+      "minimax": "sprites/staff_minimax_8dir.png",
+      "doubao": "sprites/staff_doubao_8dir.png"
     }
   }
 }

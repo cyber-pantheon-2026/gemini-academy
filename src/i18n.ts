@@ -50,6 +50,12 @@ export interface UiCopy {
   diningOutputBtn: string;
   diningMenuShortcutBtn: string;
   queueWarnBanner: string;
+  analyticsAvgTime: string;
+  analyticsThroughput: string;
+  analyticsQueueCount: string;
+  analyticsPerStudent: string;
+  analyticsPerMinUnit: string;
+  analyticsPersonsUnit: string;
   facultyIdleBadge: string;
   overclockActive: string;
   examCharmActive: string;
@@ -194,6 +200,12 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     diningOutputBtn: '升級餐點收益',
     diningMenuShortcutBtn: '🍜 升級食堂餐點',
     queueWarnBanner: '⚠️ 排隊擁擠中！建議增設櫃檯／餐桌或提升速度',
+    analyticsAvgTime: '平均處理耗時',
+    analyticsThroughput: '預估每分鐘吞吐',
+    analyticsQueueCount: '當前排隊人數',
+    analyticsPerStudent: '秒 / 名',
+    analyticsPerMinUnit: '名 / 分',
+    analyticsPersonsUnit: '名',
     facultyIdleBadge: '閒置待命',
     overclockActive: '⚡ GPU 2× 超頻中',
     examCharmActive: '🛡️ 評測 100% 必過',
@@ -373,6 +385,12 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     diningOutputBtn: 'Upgrade Meal Yield',
     diningMenuShortcutBtn: '🍜 Upgrade Dining Menu',
     queueWarnBanner: '⚠️ Queue congested! Add counters/tables or boost speed',
+    analyticsAvgTime: 'Avg Service Time',
+    analyticsThroughput: 'Est. Throughput',
+    analyticsQueueCount: 'Current Queue',
+    analyticsPerStudent: 's / cat',
+    analyticsPerMinUnit: '/ min',
+    analyticsPersonsUnit: 'cats',
     facultyIdleBadge: 'Idle',
     overclockActive: '⚡ GPU 2× Overclock',
     examCharmActive: '🛡️ 100% Exam Charm',
@@ -552,6 +570,12 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     diningOutputBtn: '料理収益を強化',
     diningMenuShortcutBtn: '🍜 食堂メニュー強化',
     queueWarnBanner: '⚠️ 行列混雑中！カウンター・席の増設や高速化をおすすめします',
+    analyticsAvgTime: '平均処理時間',
+    analyticsThroughput: '推定スループット',
+    analyticsQueueCount: '現在の待機列',
+    analyticsPerStudent: '秒 / 名',
+    analyticsPerMinUnit: '名 / 分',
+    analyticsPersonsUnit: '名',
     facultyIdleBadge: '待機中 (Idle)',
     overclockActive: '⚡ GPU 2倍発動中',
     examCharmActive: '🛡️ 試験100%合格中',

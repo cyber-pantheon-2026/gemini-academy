@@ -31,6 +31,7 @@ import type {
   Locale,
   RoomDef,
   RoomId,
+  StaffId,
   StudentAgent,
   VfxParticle,
   WingId,
@@ -62,6 +63,7 @@ interface CampusCanvasProps {
   onProductionDeploy: (variantId: CatVariantId, gold: number, earnedGem: boolean) => void;
   onSnackServed: (gold: number) => void;
   onCongestionChange?: (congestedIds: RoomId[]) => void;
+  onQueueStatsChange?: (counts: Partial<Record<RoomId, number>>) => void;
 }
 
 const TILE_W = 56;
@@ -209,6 +211,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   onProductionDeploy,
   onSnackServed,
   onCongestionChange,
+  onQueueStatsChange,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const saveRef = useRef(save);
@@ -222,6 +225,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   const snackCbRef = useRef(onSnackServed);
   const orbCbRef = useRef(onCollectOrb);
   const congestionCbRef = useRef(onCongestionChange);
+  const queueStatsCbRef = useRef(onQueueStatsChange);
 
   saveRef.current = save;
   localeRef.current = locale;
@@ -233,6 +237,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   snackCbRef.current = onSnackServed;
   orbCbRef.current = onCollectOrb;
   congestionCbRef.current = onCongestionChange;
+  queueStatsCbRef.current = onQueueStatsChange;
 
   // Camera starts focused warmly on the Core Hall (gx=34, gy=26) with zoom = 0.92!
   const defaultFocusIso = gridToIso(34, 26);
@@ -420,8 +425,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     const routeStudentToRoom = (st: StudentAgent, roomId: RoomId, s: AcademySave) => {
       const room = ROOM_MAP[roomId];
       const stats = getRoomStats(s, roomId);
-      const cap = Math.min(stats.seats, room.seatSlots.length);
-      // Strictly pick an UNOCCUPIED seat index so two students NEVER stack on the same desk/counter!
+      // v2.6 Arcane Dining Hall: EACH dining table seats 2 Gemini cats (left & right bench)!
+      const isDoubleBench = room.id === 'lounge';
+      const maxSlots = Math.min(stats.seats, room.seatSlots.length);
+      const cap = isDoubleBench ? maxSlots * 2 : maxSlots;
+
+      // Strictly pick an UNOCCUPIED seat index (0..cap-1) so two students NEVER stack on the same spot!
       const taken = new Set(
         studentsRef.current
           .filter(
@@ -447,6 +456,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       st.roomId = roomId;
       st.progress = 0;
       st.durationSec = stats.durationSec;
+      st.isSleeping = false;
+      st.sleepSec = 0;
 
       if (freeIdx === -1) {
         // Room full -> route straight into an ordered non-overlapping physical queue slot!
@@ -454,7 +465,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           (o) => o.id !== st.id && o.roomId === roomId && o.stage === 'queuing'
         );
         const qIdx = qPeers.length;
-        const qSlot = getRoomQueueSlot(room, qIdx, cap);
+        const qSlot = getRoomQueueSlot(room, qIdx, maxSlots);
         st.seatIndex = -1;
         st.queueSlotIndex = qIdx;
         st.waitSec = 0;
@@ -463,15 +474,29 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         return;
       }
 
+      st.seatIndex = freeIdx;
+      st.queueSlotIndex = undefined;
+      st.waitSec = 0;
+
+      if (isDoubleBench) {
+        // Full Dining Flow: first walk to one of the 2 Kitchen Soup Stalls to order (~1.5s), THEN sit at assigned double-bench table!
+        st.benchSide = (freeIdx % 2) as 0 | 1;
+        st.diningPhase = 'ordering';
+        st.orderProgress = 0;
+        const stallTarget = freeIdx % 2 === 0 ? { gx: 26.2, gy: 29.9 } : { gx: 40.5, gy: 29.9 };
+        const gridPath = findGridPath({ gx: st.gx, gy: st.gy }, { gx: Math.round(stallTarget.gx), gy: Math.round(stallTarget.gy) });
+        if (gridPath.length > 0) gridPath[gridPath.length - 1] = stallTarget;
+        else gridPath.push(stallTarget);
+        st.path = gridPath;
+        st.stage = 'walking';
+        return;
+      }
+
       const seat = room.seatSlots[freeIdx % room.seatSlots.length];
-      // Admissions counters face SW along the NE back wall; students stand in front (+0.0, +0.75) facing NE!
       const standTarget =
         room.kind === 'admissions'
           ? { gx: seat.gx, gy: seat.gy + 0.75 }
           : { gx: seat.gx + 0.35, gy: seat.gy + 0.35 };
-      st.seatIndex = freeIdx;
-      st.queueSlotIndex = undefined;
-      st.waitSec = 0;
       const gridPath = findGridPath({ gx: st.gx, gy: st.gy }, { gx: Math.round(seat.gx), gy: Math.round(standTarget.gy) });
       if (gridPath.length > 0) {
         gridPath[gridPath.length - 1] = standTarget;
@@ -736,6 +761,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       const nextStudents: StudentAgent[] = [];
       for (const st of studentsRef.current) {
         if (st.petBoostSec > 0) st.petBoostSec = Math.max(0, st.petBoostSec - dt);
+        if (st.wakeFlashSec && st.wakeFlashSec > 0) st.wakeFlashSec = Math.max(0, st.wakeFlashSec - dt);
         const personalBoost = st.petBoostSec > 0 ? 1.8 : 1;
 
         if (st.stage === 'walking' || st.stage === 'leaving') {
@@ -764,7 +790,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           if (st.stage === 'leaving') continue;
 
           const room = ROOM_MAP[st.roomId];
-          const cap = getRoomStats(s, st.roomId).seats;
+          const baseSeats = getRoomStats(s, st.roomId).seats;
+          const cap = room.id === 'lounge' ? baseSeats * 2 : baseSeats;
           const currentActive = activeInRoom[st.roomId] || 0;
           if (currentActive < cap) {
             activeInRoom[st.roomId] = currentActive + 1;
@@ -777,7 +804,6 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             else if (room.kind === 'production') st.stage = 'deploying';
             else st.stage = 'training';
           } else {
-            // Assign to physical non-overlapping queue slot outside the room's doorway!
             const qIdx = queuedInRoom[st.roomId] || 0;
             queuedInRoom[st.roomId] = qIdx + 1;
             st.stage = 'queuing';
@@ -790,16 +816,15 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
 
         if (st.stage === 'queuing') {
           const room = ROOM_MAP[st.roomId];
-          const cap = getRoomStats(s, st.roomId).seats;
+          const baseSeats = getRoomStats(s, st.roomId).seats;
+          const cap = room.id === 'lounge' ? baseSeats * 2 : baseSeats;
           const currentActive = activeInRoom[st.roomId] || 0;
-          // Recompute ordered slot index so students step forward as front student enters!
           const qPeers = studentsRef.current.filter((o) => o.stage === 'queuing' && o.roomId === st.roomId);
           const mySlotIdx = Math.max(0, qPeers.findIndex((o) => o.id === st.id));
           st.queueSlotIndex = mySlotIdx;
-          const slot = getRoomQueueSlot(room, mySlotIdx, cap);
+          const slot = getRoomQueueSlot(room, mySlotIdx, baseSeats);
 
           if (currentActive < cap && mySlotIdx === 0) {
-            // Front of line enters the room!
             activeInRoom[st.roomId] = currentActive + 1;
             st.waitSec = 0;
             st.queueSlotIndex = undefined;
@@ -828,6 +853,64 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           continue;
         }
 
+        // Dining Hall 2-Step Flow: ordering at Kitchen Stall (~1.5s) -> walk to double-bench Dining Table -> eat Ramen!
+        if (st.stage === 'resting' && st.roomId === 'lounge' && st.diningPhase === 'ordering') {
+          st.orderProgress = (st.orderProgress || 0) + dt / 1.5;
+          if (st.orderProgress >= 1) {
+            st.diningPhase = 'eating';
+            const room = ROOM_MAP.lounge;
+            const tableIdx = Math.floor(Math.max(0, st.seatIndex) / 2) % room.seatSlots.length;
+            const table = room.seatSlots[tableIdx];
+            const side = st.benchSide === 1 ? 1 : 0;
+            // Left & right benches straddling the enlarged 1.35x Dining Table (ZERO overlap!)
+            const benchTarget =
+              side === 0
+                ? { gx: table.gx - 0.55, gy: table.gy + 0.4 }
+                : { gx: table.gx + 0.55, gy: table.gy + 0.4 };
+            const walkToTable = findGridPath({ gx: st.gx, gy: st.gy }, { gx: Math.round(table.gx), gy: Math.round(table.gy) });
+            if (walkToTable.length > 0) walkToTable[walkToTable.length - 1] = benchTarget;
+            else walkToTable.push(benchTarget);
+            st.path = walkToTable;
+            st.stage = 'walking';
+            addPopup(st.gx, st.gy - 0.6, '🍜', '#FDE047');
+          }
+          nextStudents.push(st);
+          continue;
+        }
+
+        // Classroom Slacking / Sleeping Mechanic + Faculty Auto-Wake!
+        const roomDefNow = ROOM_MAP[st.roomId];
+        if (st.stage === 'training' && roomDefNow.kind === 'training') {
+          if (st.isSleeping) {
+            st.sleepSec = (st.sleepSec || 0) + dt;
+            if (Math.random() < dt * 1.8) {
+              spawnBurst(st.gx, st.gy, 'zzz', '#FDE047', 1);
+            }
+            // Assigned Professor automatically wakes sleeping cats faster at higher levels!
+            const facId = getAssignedFacultyForRoom(s, st.roomId);
+            if (facId) {
+              const facLvl = s.faculty[facId] || 1;
+              const autoWakeSec = Math.max(2.2, 8.5 - facLvl * 1.1);
+              if (st.sleepSec >= autoWakeSec) {
+                st.isSleeping = false;
+                st.sleepSec = 0;
+                st.wakeFlashSec = 0.9;
+                spawnBurst(st.gx, st.gy, 'star4', '#FDE047', 8);
+                addPopup(st.gx, st.gy - 0.7, '✨ 導師叫醒!', '#38BDF8');
+              }
+            }
+            nextStudents.push(st);
+            continue;
+          } else if (st.petBoostSec <= 0 && st.progress > 0.15 && st.progress < 0.85 && Math.random() < dt * 0.045) {
+            // Small organic chance to doze off while studying!
+            st.isSleeping = true;
+            st.sleepSec = 0;
+            spawnBurst(st.gx, st.gy, 'zzz', '#FDE047', 2);
+            nextStudents.push(st);
+            continue;
+          }
+        }
+
         st.walkCycle += dt * personalBoost;
         st.progress += (dt * personalBoost) / Math.max(1.5, st.durationSec);
         if (st.stage === 'training' && Math.random() < dt * 2.2) {
@@ -835,8 +918,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           if (Math.random() < 0.25) {
             spawnBurst(st.gx, st.gy, 'ring', '#FDE047', 1);
           }
-        } else if (st.stage === 'resting' && Math.random() < dt * 1.5) {
-          spawnBurst(st.gx, st.gy, 'zzz', '#FDE047', 1);
+        } else if (st.stage === 'resting' && Math.random() < dt * 1.2) {
+          spawnBurst(st.gx, st.gy, 'star4', '#FDE047', 1);
         }
 
         if (st.progress >= 1) {
@@ -944,9 +1027,24 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         .map((p) => ({ ...p, age: p.age + dt }))
         .filter((p) => p.age < 1.9);
 
-      if (congestionCbRef.current && Math.floor(now / 600) !== Math.floor((now - dt * 1000) / 600)) {
-        const congested = ROOMS.filter((r) => (queuedInRoom[r.id] || 0) >= 2).map((r) => r.id);
-        congestionCbRef.current(congested);
+      // Strict v2.6 Congestion Alert Threshold: ONLY trigger red '!' if ANY single lane has >= 3 queuing cats!
+      const isRoomCongested = (room: RoomDef): boolean => {
+        const totalQ = queuedInRoom[room.id] || 0;
+        if (totalQ < 3) return false;
+        if (room.kind === 'admissions') {
+          const lanes = Math.max(1, getRoomStats(s, room.id).seats);
+          return Math.ceil(totalQ / lanes) >= 3;
+        }
+        return totalQ >= 3;
+      };
+
+      if (Math.floor(now / 600) !== Math.floor((now - dt * 1000) / 600)) {
+        if (congestionCbRef.current) {
+          congestionCbRef.current(ROOMS.filter((r) => isRoomCongested(r)).map((r) => r.id));
+        }
+        if (queueStatsCbRef.current) {
+          queueStatsCbRef.current({ ...queuedInRoom });
+        }
       }
 
       // ── RENDER 72x54 GRAND MEDIEVAL CITY WITH VIEWPORT FRUSTUM CULLING & PAINTER SORT ──
@@ -1133,11 +1231,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           });
         }
 
-        // Foyer Door Attendants (迎賓服務人員) standing calmly beside the Grand Arch (action='idle' -> ZERO stuck walk loop!)
-        const attendants: Array<{ gx: number; gy: number; variant: CatVariantId; dir: StudentAgent['dir'] }> = [
-          { gx: 15.2, gy: 24.4, variant: 'starlight', dir: 'W' },
-          { gx: 15.2, gy: 27.6, variant: 'helium', dir: 'NW' },
+        // Foyer Door Attendants — Chinese AI Girls (Kimi & Qwen) warmly greeting incoming freshmen!
+        const attendants: Array<{ gx: number; gy: number; staff: StaffId; dir: StudentAgent['dir'] }> = [
+          { gx: 15.2, gy: 24.4, staff: 'kimi', dir: 'W' },
+          { gx: 15.2, gy: 27.6, staff: 'qwen', dir: 'NW' },
         ];
+        const hasFreshmanNearArch = studentsRef.current.some((st) => Math.hypot(st.gx - 14.5, st.gy - 26) < 3.2);
         for (const att of attendants) {
           const ap = gridToIso(att.gx, att.gy);
           if (!isIsoVisible(ap.x, ap.y, 80)) continue;
@@ -1150,7 +1249,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               ctx.beginPath();
               ctx.ellipse(0, 3, 11, 5.5, 0, 0, Math.PI * 2);
               ctx.fill();
-              spriteAnimator.drawStudent(ctx, att.variant, att.dir, 0, false, 'idle', 42);
+              spriteAnimator.drawStaff(ctx, att.staff, att.dir, nowSec, hasFreshmanNearArch, 44);
               ctx.restore();
             },
           });
@@ -1268,6 +1367,40 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
+        // v2.6 Front Corridor Wall + Real Doorway for ALL non-admissions classrooms that have a south corridor door (blue line + red circle!)
+        if (room.kind !== 'admissions' && room.door.gy > room.rect.y2) {
+          const frontWallY = room.rect.y2 + 0.5;
+          for (let offset = 0; offset < totalX; offset += SEG) {
+            const span = Math.min(SEG, totalX - offset);
+            const gxStart = wallX0 + offset;
+            const pStart = gridToIso(gxStart, frontWallY);
+            if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
+
+            const segMidGx = gxStart + span / 2;
+            const isDoorSeg = Math.abs(room.door.gx - segMidGx) <= 1.55;
+            const img = isDoorSeg
+              ? (isDoorOpenNow ? wallDoorOpenNE : wallDoorNE) ?? wallStoneNE
+              : wallStoneNE;
+            if (img) {
+              const frac = span / SEG;
+              drawables.push({
+                depth: computePainterDepth(segMidGx, frontWallY, 4),
+                draw: () => {
+                  ctx.save();
+                  // Slight cutaway translucency on non-door front wall so classroom interior remains richly readable
+                  ctx.globalAlpha = !isActive ? 0.55 : isDoorSeg ? 0.96 : 0.84;
+                  if (frac >= 0.99) {
+                    ctx.drawImage(img, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S + 0.8, S + 0.4);
+                  } else {
+                    ctx.drawImage(img, 0, 0, 256 * frac, 256, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S * frac + 0.8, S + 0.4);
+                  }
+                  ctx.restore();
+                },
+              });
+            }
+          }
+        }
+
         // Gothic Stone Corner Pillars (128x256, anchorX=64, anchorY=244 -> matches 42px wall cornice cleanly!)
         if (pillarImg) {
           const corners: Array<[number, number]> = [
@@ -1289,52 +1422,63 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
-        // Dynamic Interior Props + Rich Wall Decor (each enters Painter's Sort at its exact (gx, gy)!)
+        // Dynamic Interior Props + Directional Enlarged Wall Bookshelves + 3 Varied Potted Plants + Enlarged Lecterns!
         if (isActive) {
-          const wallBookshelfImg = spriteAnimator.getPropImage('bookshelf');
-          const pottedPlantImg = spriteAnimator.getArchImage('prop_potted_plant') ?? spriteAnimator.getPropImage('hedge_flower');
+          const shelfNE = spriteAnimator.getPropImage('bookshelf_ne') ?? spriteAnimator.getArchImage('prop_bookshelf_ne') ?? spriteAnimator.getPropImage('bookshelf');
+          const shelfNW = spriteAnimator.getPropImage('bookshelf_nw') ?? spriteAnimator.getArchImage('prop_bookshelf_nw') ?? spriteAnimator.getPropImage('bookshelf');
+          const plants = [
+            spriteAnimator.getArchImage('prop_potted_plant') ?? spriteAnimator.getPropImage('hedge_flower'),
+            spriteAnimator.getArchImage('prop_potted_plant_2') ?? spriteAnimator.getArchImage('prop_potted_plant'),
+            spriteAnimator.getArchImage('prop_potted_plant_3') ?? spriteAnimator.getArchImage('prop_potted_plant'),
+          ];
           const lecternImg = spriteAnimator.getPropImage('exam_podium');
+          const roomSeed = room.rect.x1 + room.rect.y1;
 
           const decorSpots: Array<{ gx: number; gy: number; img: HTMLImageElement | null; sz: number }> = [
             ...(room.kind === 'admissions' || room.id === 'lounge'
               ? []
               : [
-                  { gx: room.rect.x1 + 0.55, gy: room.rect.y1 + 0.45, img: wallBookshelfImg, sz: 42 },
-                  { gx: room.rect.x2 - 0.55, gy: room.rect.y1 + 0.45, img: wallBookshelfImg, sz: 42 },
+                  { gx: room.rect.x1 + 0.55, gy: room.rect.y1 + 1.2, img: shelfNW, sz: 54 },
+                  { gx: room.rect.x2 - 0.85, gy: room.rect.y1 + 0.45, img: shelfNE, sz: 54 },
                 ]),
-            { gx: room.rect.x1 + 0.55, gy: room.rect.y2 - 0.55, img: pottedPlantImg, sz: 36 },
-            { gx: room.rect.x2 - 0.55, gy: room.rect.y2 - 0.55, img: pottedPlantImg, sz: 36 },
+            { gx: room.rect.x1 + 0.55, gy: room.rect.y2 - 0.55, img: plants[roomSeed % 3], sz: 36 + (roomSeed % 3) * 3 },
+            { gx: room.rect.x2 - 0.55, gy: room.rect.y2 - 0.55, img: plants[(roomSeed + 1) % 3], sz: 36 + ((roomSeed + 1) % 3) * 3 },
           ];
-          // Dedicated teacher lectern ONLY in assignable classrooms (training & exam rooms!)
+          // Enlarged Teacher Lectern ONLY in assignable classrooms (training & exam rooms!)
           if (room.kind === 'training' || room.kind === 'exam') {
             decorSpots.push({
               gx: room.lectern.gx,
               gy: room.lectern.gy,
               img: lecternImg,
-              sz: 40,
+              sz: 54,
             });
           }
           for (const d of decorSpots) {
             const dp = gridToIso(d.gx, d.gy);
-            if (!d.img || !isIsoVisible(dp.x, dp.y, 80)) continue;
+            if (!d.img || !isIsoVisible(dp.x, dp.y, 90)) continue;
             const dImg = d.img;
-            const dSz = d.sz;
+            const dW = d.sz;
+            const aspect = dImg.naturalWidth > 0 ? dImg.naturalHeight / dImg.naturalWidth : 1;
+            const dH = dW * aspect;
             drawables.push({
               depth: computePainterDepth(d.gx, d.gy, -4),
               draw: () => {
-                ctx.drawImage(dImg, dp.x - dSz / 2, dp.y - dSz + 10, dSz, dSz);
+                ctx.drawImage(dImg, dp.x - dW / 2, dp.y - dH + 10, dW, dH);
               },
             });
           }
 
-          // Arcane Dining Hall (lounge): L-shaped open Kitchen soup stalls along the NE back wall + idle Chef NPCs!
+          // Arcane Dining Hall (lounge): L-shaped open Kitchen soup stalls + Chinese AI Girl Chefs (MiniMax & Doubao)!
           if (room.id === 'lounge') {
             const kitchenImg = spriteAnimator.getPropImage('kitchen_stall') ?? spriteAnimator.getArchImage('prop_welcome_counter');
-            const stalls: Array<{ gx: number; gy: number; chef: CatVariantId }> = [
-              { gx: 26.2, gy: 29.0, chef: 'helium' },
-              { gx: 40.5, gy: 29.0, chef: 'argon' },
+            const stalls: Array<{ gx: number; gy: number; chef: StaffId }> = [
+              { gx: 26.2, gy: 29.0, chef: 'minimax' },
+              { gx: 40.5, gy: 29.0, chef: 'doubao' },
             ];
             for (const stl of stalls) {
+              const servingNow = studentsRef.current.some(
+                (st) => st.roomId === 'lounge' && st.diningPhase === 'ordering' && Math.hypot(st.gx - stl.gx, st.gy - stl.gy) < 2.2
+              );
               const cp = gridToIso(stl.gx - 0.35, stl.gy - 0.25);
               if (isIsoVisible(cp.x, cp.y, 90)) {
                 drawables.push({
@@ -1342,7 +1486,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                   draw: () => {
                     ctx.save();
                     ctx.translate(cp.x, cp.y);
-                    spriteAnimator.drawStudent(ctx, stl.chef, 'SE', 0, false, 'idle', 40);
+                    spriteAnimator.drawStaff(ctx, stl.chef, 'SE', nowSec, servingNow, 42);
                     ctx.restore();
                   },
                 });
@@ -1385,17 +1529,20 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             const p = gridToIso(slot.gx, slot.gy);
             if (!isIsoVisible(p.x, p.y, 100)) continue;
 
-            // Admissions Hall: cute Receptionist standing calmly BEHIND each NE-wall counter facing SW (action='idle'!)
+            // Admissions Hall: 4 Chinese AI Girl Receptionists (Kimi, Qwen, MiniMax, Doubao) behind each NE-wall counter!
             if (room.kind === 'admissions') {
               const staffPos = gridToIso(slot.gx, slot.gy - 0.65);
-              const staffVariants: CatVariantId[] = ['neon', 'argon', 'helium', 'starlight'];
-              const staffVar = staffVariants[i % staffVariants.length];
+              const staffRoster: StaffId[] = ['kimi', 'qwen', 'minimax', 'doubao'];
+              const staffId = staffRoster[i % staffRoster.length];
+              const servingCounter = studentsRef.current.some(
+                (st) => st.roomId === 'admissions' && st.stage === 'training' && st.seatIndex === i
+              );
               drawables.push({
                 depth: computePainterDepth(slot.gx, slot.gy - 0.65, -3),
                 draw: () => {
                   ctx.save();
                   ctx.translate(staffPos.x, staffPos.y);
-                  spriteAnimator.drawStudent(ctx, staffVar, 'SW', 0, false, 'idle', 40);
+                  spriteAnimator.drawStaff(ctx, staffId, 'SW', nowSec, servingCounter, 42);
                   ctx.restore();
                 },
               });
@@ -1411,8 +1558,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                     const pulse = 1 + Math.sin(nowSec * 3.5 + slot.gx) * 0.04;
                     const sz = 78 * pulse;
                     ctx.drawImage(propImg, -sz / 2, -sz + 14, sz, sz);
-                  } else if (room.propKind === 'reception' || room.id === 'lounge') {
-                    const sz = 54;
+                  } else if (room.id === 'lounge') {
+                    // 1.35x enlarged Double-Bench Dining Table (seats 2 cats cleanly!)
+                    const sz = 72;
+                    ctx.drawImage(propImg, -sz / 2, -sz + 16, sz, sz);
+                  } else if (room.propKind === 'reception') {
+                    const sz = 56;
                     ctx.drawImage(propImg, -sz / 2, -sz + 12, sz, sz);
                   } else {
                     const sz = 46;
@@ -1512,25 +1663,37 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               st.stage === 'leaving' ||
               (st.stage === 'queuing' && st.waitSec === 0);
 
-            const action = isMovingNow
-              ? 'walk'
-              : st.stage === 'examining'
-                ? 'exam'
-                : st.stage === 'resting'
-                  ? 'rest'
+            const stRoomDef = ROOM_MAP[st.roomId];
+            if (st.wakeFlashSec && st.wakeFlashSec > 0) {
+              // Col 3: Startled wake-up jump!
+              spriteAnimator.drawStudentAction(ctx, st.variantId, 3, 46);
+            } else if (st.isSleeping) {
+              // Col 2: Slacking / sleeping on desk!
+              spriteAnimator.drawStudentAction(ctx, st.variantId, 2, 46);
+            } else if (!isMovingNow && st.stage === 'resting' && st.roomId === 'lounge' && st.diningPhase === 'eating') {
+              // Col 1: Seated eating Starlight Ramen on Dining Hall bench!
+              spriteAnimator.drawStudentAction(ctx, st.variantId, 1, 46);
+            } else if (!isMovingNow && (st.stage === 'training' || st.stage === 'examining') && stRoomDef.kind !== 'admissions') {
+              // Col 0: Seated studying cleanly at desk (ZERO stuck walking legs!)
+              spriteAnimator.drawStudentAction(ctx, st.variantId, 0, 46);
+            } else {
+              const action = isMovingNow
+                ? 'walk'
+                : st.stage === 'queuing' || stRoomDef.kind === 'admissions' || st.diningPhase === 'ordering'
+                  ? 'idle'
                   : st.stage === 'deploying'
                     ? 'celebrate'
-                    : 'study';
-
-            spriteAnimator.drawStudent(
-              ctx,
-              st.variantId,
-              st.dir,
-              st.walkCycle,
-              isMovingNow,
-              action,
-              44
-            );
+                    : 'idle';
+              spriteAnimator.drawStudent(
+                ctx,
+                st.variantId,
+                st.dir,
+                st.walkCycle,
+                isMovingNow,
+                action,
+                44
+              );
+            }
 
             // Impatient Queue Bubble (sweat 💦 at 5s -> angry vein 💢 at 10s!)
             if (st.stage === 'queuing' && waitSec >= 5) {
@@ -1619,89 +1782,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         ctx.closePath();
         ctx.fill();
 
-        // ONLY the NEXT sequential wing renders the Ornate Royal Charter Unlock Plaque!
         if (nextLockedWing && wing.id === nextLockedWing.id) {
-          const mid = gridToIso((wing.rect.x1 + wing.rect.x2) / 2, (wing.rect.y1 + wing.rect.y2) / 2);
           const canAfford = s.gold >= wing.unlockCostGold && s.reputation >= wing.reqReputation;
           const pulse = canAfford ? 0.85 + 0.15 * Math.sin(nowSec * 4) : 1;
-
-          // Subtle golden border around next wing fog
           ctx.strokeStyle = canAfford ? `rgba(253, 224, 71, ${pulse.toFixed(2)})` : 'rgba(245, 197, 81, 0.35)';
           ctx.lineWidth = 2.5;
           ctx.stroke();
-
-          // Ornate Double-Bordered Royal Charter Plaque
-          const pw = 290;
-          const ph = 114;
-          const px = mid.x - pw / 2;
-          const py = mid.y - ph / 2;
-
-          ctx.fillStyle = 'rgba(24, 16, 56, 0.97)';
-          ctx.beginPath();
-          ctx.roundRect(px, py, pw, ph, 18);
-          ctx.fill();
-          ctx.strokeStyle = '#F5C551';
-          ctx.lineWidth = 3;
-          ctx.stroke();
-
-          // Inner filigree border
-          ctx.strokeStyle = 'rgba(254, 240, 138, 0.45)';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.roundRect(px + 6, py + 6, pw - 12, ph - 12, 13);
-          ctx.stroke();
-
-          // Top Golden Crown Crest
-          ctx.fillStyle = '#F59E0B';
-          ctx.beginPath();
-          ctx.arc(mid.x, py, 16, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#FEF08A';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          ctx.font = '16px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('👑', mid.x, py);
-
-          // Wing Title + Preview
-          ctx.font = '900 14px "Noto Sans TC", "Fredoka", sans-serif';
-          ctx.fillStyle = '#FEF08A';
-          ctx.fillText(`${wing.icon} ${pickText(wing.name, localeRef.current)}`, mid.x, py + 32);
-
-          ctx.font = '600 11px "Noto Sans TC", "Fredoka", sans-serif';
-          ctx.fillStyle = '#CBD5E1';
-          const desc = pickText(wing.description, localeRef.current);
-          ctx.fillText(desc.slice(0, 26), mid.x, py + 52);
-
-          // 3D Glossy Golden Unlock Button
-          const btnW = 216;
-          const btnH = 30;
-          const bx = mid.x - btnW / 2;
-          const by = py + 70;
-          const btnGrad = ctx.createLinearGradient(bx, by, bx, by + btnH);
-          if (canAfford) {
-            btnGrad.addColorStop(0, '#FDE047');
-            btnGrad.addColorStop(1, '#D97706');
-          } else {
-            btnGrad.addColorStop(0, '#334155');
-            btnGrad.addColorStop(1, '#1E293B');
-          }
-          ctx.fillStyle = btnGrad;
-          ctx.beginPath();
-          ctx.roundRect(bx, by, btnW, btnH, 10);
-          ctx.fill();
-          ctx.strokeStyle = canAfford ? '#FEF08A' : 'rgba(148,163,184,0.45)';
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-
-          ctx.font = '900 12.5px "Noto Sans TC", "Fredoka", sans-serif';
-          ctx.fillStyle = canAfford ? '#1E1B4B' : '#FDE047';
-          ctx.fillText(
-            `🔓 ${formatNumber(wing.unlockCostGold)} G · ⭐${s.reputation}/${wing.reqReputation}`,
-            mid.x,
-            by + btnH / 2
-          );
         }
         ctx.restore();
       }
@@ -1731,7 +1817,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           ctx.textBaseline = 'middle';
           ctx.fillText(`🔒 ${formatNumber(room.unlockCostGold)}G`, 0, 0);
           ctx.restore();
-        } else if ((queuedInRoom[room.id] || 0) >= 2) {
+        } else if (isRoomCongested(room)) {
           const bounceY = Math.abs(Math.sin(nowSec * 5.5 + midGx)) * 5.5;
           ctx.save();
           ctx.translate(pos.x, pos.y - 46 - bounceY);
@@ -1869,6 +1955,95 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       }
 
       ctx.restore();
+
+      // 6. SCREEN-SPACE FIXED-SIZE ROYAL CHARTER UNLOCK PLAQUE (NEVER scales huge at 3.2x zoom or tiny at 0.22x!)
+      if (nextLockedWing) {
+        const mid = gridToIso(
+          (nextLockedWing.rect.x1 + nextLockedWing.rect.x2) / 2,
+          (nextLockedWing.rect.y1 + nextLockedWing.rect.y2) / 2
+        );
+        const sx = (mid.x - cam.worldX) * cam.zoom + width / 2;
+        const sy = (mid.y - cam.worldY) * cam.zoom + height / 2;
+        if (sx >= -160 && sx <= width + 160 && sy >= -80 && sy <= height + 80) {
+          const canAfford =
+            s.gold >= nextLockedWing.unlockCostGold && s.reputation >= nextLockedWing.reqReputation;
+          const pw = 264;
+          const ph = 108;
+          const px = sx - pw / 2;
+          const py = sy - ph / 2;
+
+          ctx.save();
+          ctx.fillStyle = 'rgba(24, 16, 56, 0.96)';
+          ctx.beginPath();
+          ctx.roundRect(px, py, pw, ph, 16);
+          ctx.fill();
+          ctx.strokeStyle = '#F5C551';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.42)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.roundRect(px + 5, py + 5, pw - 10, ph - 10, 12);
+          ctx.stroke();
+
+          // Crown Crest
+          ctx.fillStyle = '#F59E0B';
+          ctx.beginPath();
+          ctx.arc(sx, py, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#FEF08A';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.font = '14px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('👑', sx, py);
+
+          ctx.font = '900 13px "Noto Sans TC", "Fredoka", sans-serif';
+          ctx.fillStyle = '#FEF08A';
+          ctx.fillText(
+            `${nextLockedWing.icon} ${pickText(nextLockedWing.name, localeRef.current)}`,
+            sx,
+            py + 28
+          );
+
+          ctx.font = '600 10.5px "Noto Sans TC", "Fredoka", sans-serif';
+          ctx.fillStyle = '#CBD5E1';
+          const descFull = pickText(nextLockedWing.description, localeRef.current);
+          ctx.fillText(descFull.length > 23 ? `${descFull.slice(0, 22)}…` : descFull, sx, py + 47);
+
+          const btnW = 204;
+          const btnH = 28;
+          const bx = sx - btnW / 2;
+          const by = py + 66;
+          const btnGrad = ctx.createLinearGradient(bx, by, bx, by + btnH);
+          if (canAfford) {
+            btnGrad.addColorStop(0, '#FDE047');
+            btnGrad.addColorStop(1, '#D97706');
+          } else {
+            btnGrad.addColorStop(0, '#334155');
+            btnGrad.addColorStop(1, '#1E293B');
+          }
+          ctx.fillStyle = btnGrad;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, btnW, btnH, 9);
+          ctx.fill();
+          ctx.strokeStyle = canAfford ? '#FEF08A' : 'rgba(148,163,184,0.45)';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.font = '900 11.5px "Noto Sans TC", "Fredoka", sans-serif';
+          ctx.fillStyle = canAfford ? '#1E1B4B' : '#FDE047';
+          ctx.fillText(
+            `🔓 ${formatNumber(nextLockedWing.unlockCostGold)} G · ⭐${s.reputation}/${nextLockedWing.reqReputation}`,
+            sx,
+            by + btnH / 2
+          );
+          ctx.restore();
+        }
+      }
+
       rafId = requestAnimationFrame(tick);
     };
 
@@ -1974,10 +2149,27 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       }
     }
 
-    // 3. Students -> Detailed Right-Side Character Inspector (with live Impatience %)
+    // 3. Students -> Manual Wake-Up if sleeping (instant !✨ +8G + speed boost!), otherwise open Detailed Character Inspector!
     for (const st of studentsRef.current) {
       const p = gridToIso(st.gx, st.gy);
       if (Math.hypot(worldX - p.x, worldY - (p.y - 18)) <= 28) {
+        if (st.isSleeping) {
+          st.isSleeping = false;
+          st.sleepSec = 0;
+          st.wakeFlashSec = 0.9;
+          st.petBoostSec = 10;
+          spawnBurst(st.gx, st.gy, 'star4', '#FDE047', 10);
+          popupsRef.current.push({
+            id: nextIdRef.current++,
+            gx: st.gx,
+            gy: st.gy - 0.7,
+            text: '! ✨ +8G',
+            color: '#FDE047',
+            age: 0,
+          });
+          trainCbRef.current(8);
+          return;
+        }
         const impatiencePct =
           st.stage === 'queuing'
             ? Math.min(100, Math.round(((st.waitSec || 0) / 10) * 100))

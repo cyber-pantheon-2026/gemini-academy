@@ -42,6 +42,7 @@ export type RoomId =
   | 'ultra_gate';
 
 export type FacultyId = 'claude' | 'chatgpt' | 'grok' | 'deepseek';
+export type StaffId = 'kimi' | 'qwen' | 'minimax' | 'doubao';
 
 export type SnackRecipeId =
   | 'starlight_ramen'
@@ -374,6 +375,12 @@ export interface StudentAgent {
   durationSec: number;
   waitSec?: number;
   queueSlotIndex?: number;
+  isSleeping?: boolean;
+  sleepSec?: number;
+  wakeFlashSec?: number;
+  benchSide?: 0 | 1;
+  diningPhase?: 'ordering' | 'eating';
+  orderProgress?: number;
   hasWizardHat: boolean;
   examResult?: 'pass' | 'fail' | null;
 }

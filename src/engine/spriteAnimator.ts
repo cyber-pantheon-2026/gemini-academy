@@ -1,5 +1,5 @@
 import { CAT_VARIANT_MAP } from '../data/academyData';
-import type { CatVariantId, Dir8, FacultyId } from '../types';
+import type { CatVariantId, Dir8, FacultyId, StaffId } from '../types';
 
 export const DIR8_ORDER: Dir8[] = ['S', 'SW', 'W', 'NW', 'N', 'NE', 'E', 'SE'];
 
@@ -15,6 +15,23 @@ interface SpritesManifestV2 {
     anchorY?: number;
     fps?: number;
     variants: Partial<Record<CatVariantId, string>>;
+    poses?: {
+      variants?: Partial<Record<CatVariantId, string>>;
+    } & Partial<Record<CatVariantId, string>>;
+  };
+  studentPoses?: {
+    frameW?: number;
+    frameH?: number;
+    cols?: number;
+    variants: Partial<Record<CatVariantId, string>>;
+  };
+  staff?: {
+    frameW?: number;
+    frameH?: number;
+    cols?: number;
+    rows?: number;
+    variants?: Partial<Record<StaffId, string>>;
+    roster?: Partial<Record<StaffId, string | { sheet: string }>>;
   };
   teachers?: {
     frameW: number;
@@ -58,6 +75,8 @@ function resolveAssetPath(rel: string): string {
  */
 export class SpriteAnimator {
   private studentSheets: Partial<Record<CatVariantId, LoadedStudentSheet>> = {};
+  private studentActionSheets: Partial<Record<CatVariantId, HTMLImageElement>> = {};
+  private staffSheets: Partial<Record<StaffId, LoadedStudentSheet>> = {};
   private studentPortraits: Partial<Record<CatVariantId, HTMLImageElement>> = {};
   private teacherSheets: Partial<Record<FacultyId, LoadedTeacherSheet>> = {};
   private teacherPortraits: Partial<Record<FacultyId, string>> = {};
@@ -147,7 +166,7 @@ export class SpriteAnimator {
       };
     }
 
-    // 1c. Preload v2.3 Gothic Architecture Sprite Pack (zero procedural geometric walls!)
+    // 1c. Preload v2.3-v2.5 Gothic Architecture Sprite Pack (v2.6 poses, staff, plants 2/3 & directional bookshelves load dynamically from sprites.json -> ZERO 404!)
     const directArch: Record<string, string> = {
       wall_stone_nw: './assets/arch/wall_stone_nw.png',
       wall_stone_ne: './assets/arch/wall_stone_ne.png',
@@ -191,6 +210,40 @@ export class SpriteAnimator {
         }
       }
 
+      // Load v2.6 student pose sheets (student_<variant>_poses.png) dynamically from sprites.json
+      const poseVariants =
+        manifest.studentPoses?.variants ??
+        manifest.students?.poses?.variants ??
+        (manifest.students?.poses as Partial<Record<CatVariantId, string>> | undefined);
+      if (poseVariants) {
+        for (const [id, file] of Object.entries(poseVariants) as Array<[CatVariantId, unknown]>) {
+          if (typeof file !== 'string' || !file.endsWith('.png')) continue;
+          const img = new Image();
+          img.src = resolveAssetPath(file);
+          img.onload = () => {
+            this.studentActionSheets[id] = img;
+          };
+        }
+      }
+
+      // Load v2.6 4 Chinese AI Girl 8-dir Staff sheets (staff_{kimi,qwen,minimax,doubao}_8dir.png) dynamically from sprites.json
+      const staffMap = manifest.staff?.variants ?? manifest.staff?.roster;
+      if (staffMap) {
+        const fw = manifest.staff?.frameW ?? 128;
+        const fh = manifest.staff?.frameH ?? 128;
+        const cols = manifest.staff?.cols ?? 4;
+        const rows = manifest.staff?.rows ?? 8;
+        for (const [sid, val] of Object.entries(staffMap) as Array<[StaffId, string | { sheet: string }]>) {
+          const file = typeof val === 'string' ? val : val?.sheet;
+          if (!file) continue;
+          const img = new Image();
+          img.src = resolveAssetPath(file);
+          img.onload = () => {
+            this.staffSheets[sid] = { image: img, frameW: fw, frameH: fh, cols, rows, directions };
+          };
+        }
+      }
+
       if (manifest.teachers?.roster) {
         const { frameW, frameH, cols, fps = 2.5, roster } = manifest.teachers;
         for (const [id, entry] of Object.entries(roster) as Array<
@@ -222,21 +275,36 @@ export class SpriteAnimator {
 
       if (manifest.props) {
         for (const [key, entry] of Object.entries(manifest.props)) {
+          if (!entry?.file) continue;
           const img = new Image();
           img.src = resolveAssetPath(entry.file);
           img.onload = () => {
             this.propImages[key] = img;
+            this.archImages[key] = img;
+            this.archImages[`prop_${key}`] = img;
           };
         }
       }
 
       if (manifest.arch) {
-        for (const [key, entry] of Object.entries(manifest.arch)) {
+        const archAny = manifest.arch as Record<string, unknown>;
+        const loadArchEntry = (key: string, file: string) => {
           const img = new Image();
-          img.src = resolveAssetPath(entry.file);
+          img.src = resolveAssetPath(file);
           img.onload = () => {
             this.archImages[key] = img;
+            this.archImages[`prop_${key}`] = img;
+            this.propImages[key] = img;
           };
+        };
+        for (const [key, entry] of Object.entries(archAny)) {
+          if (entry && typeof entry === 'object' && 'file' in entry && typeof (entry as { file: string }).file === 'string') {
+            loadArchEntry(key, (entry as { file: string }).file);
+          } else if (key === 'props' && entry && typeof entry === 'object') {
+            for (const [pk, pv] of Object.entries(entry as Record<string, { file?: string }>)) {
+              if (pv?.file) loadArchEntry(pk, pv.file);
+            }
+          }
         }
       }
     } catch {
@@ -266,6 +334,79 @@ export class SpriteAnimator {
     if (id === 'grok') return './assets/sprites/teacher_grok_portrait.png';
     if (id === 'deepseek') return './assets/sprites/teacher_deepseek_portrait.png';
     return null;
+  }
+
+  /**
+   * v2.6 Seated & Classroom Action Sheet Renderer (4 cols x 1 row, 128x128 each):
+   *  - col 0: Seated studying at desk
+   *  - col 1: Seated eating Starlight Ramen in Dining Hall
+   *  - col 2: Slacking / sleeping on desk
+   *  - col 3: Startled wake-up jump!
+   */
+  public drawStudentAction(
+    ctx: CanvasRenderingContext2D,
+    variantId: CatVariantId,
+    colIndex: 0 | 1 | 2 | 3,
+    size = 46
+  ): void {
+    const img = this.studentActionSheets[variantId];
+    if (img && img.complete && img.naturalWidth > 0) {
+      const frameW = Math.floor(img.naturalWidth / 4);
+      const frameH = img.naturalHeight;
+      ctx.drawImage(
+        img,
+        colIndex * frameW,
+        0,
+        frameW,
+        frameH,
+        -size / 2,
+        -size + 5,
+        size,
+        size
+      );
+      return;
+    }
+    // Graceful fallback while v2.6 sheets are loading
+    this.drawStudent(ctx, variantId, 'SE', 0, false, 'idle', size);
+  }
+
+  /**
+   * v2.6 Chinese AI Girl Staff Renderer (Kimi, Qwen, MiniMax, Doubao — 8-dir sheets).
+   * Locks cleanly to neutral standing frame col=1 when idle; subtle friendly serving gesture when active!
+   */
+  public drawStaff(
+    ctx: CanvasRenderingContext2D,
+    staffId: StaffId,
+    dir: Dir8,
+    animSec: number,
+    isServing: boolean,
+    size = 42
+  ): void {
+    const sheet = this.staffSheets[staffId];
+    if (sheet && sheet.image.complete && sheet.image.naturalWidth > 0) {
+      const row = Math.max(0, sheet.directions.indexOf(dir)) % sheet.rows;
+      const col = isServing ? (Math.floor(animSec * 3) % 2 === 0 ? 1 : 2) : 1;
+      ctx.drawImage(
+        sheet.image,
+        col * sheet.frameW,
+        row * sheet.frameH,
+        sheet.frameW,
+        sheet.frameH,
+        -size / 2,
+        -size + 5,
+        size,
+        size
+      );
+      return;
+    }
+    // Graceful fallback to cat student sprite while staff sheets are loading
+    const fallbackMap: Record<StaffId, CatVariantId> = {
+      kimi: 'starlight',
+      qwen: 'helium',
+      minimax: 'neon',
+      doubao: 'argon',
+    };
+    this.drawStudent(ctx, fallbackMap[staffId], dir, 0, false, 'idle', size);
   }
 
   public drawStudent(

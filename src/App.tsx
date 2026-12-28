@@ -135,6 +135,7 @@ export default function App() {
   const [surgeSeq, setSurgeSeq] = useState(0);
   const [resetSeq, setResetSeq] = useState(0);
   const [congestedIds, setCongestedIds] = useState<RoomId[]>([]);
+  const [roomQueues, setRoomQueues] = useState<Partial<Record<RoomId, number>>>({});
   const [zoomCmd, setZoomCmd] = useState<CameraZoomCommand | null>(null);
   const [storyIdx, setStoryIdx] = useState(0);
   const [storyChars, setStoryChars] = useState(0);
@@ -829,6 +830,7 @@ export default function App() {
         onProductionDeploy={handleProductionDeploy}
         onSnackServed={handleSnackServed}
         onCongestionChange={setCongestedIds}
+        onQueueStatsChange={setRoomQueues}
       />
 
       {/* Clean Centered Top HUD (NO top-left brand pill, absolute pixel-centered resources!) */}
@@ -1145,14 +1147,39 @@ export default function App() {
             </button>
           </div>
 
+          <div className="inspector-scroll-body">
           <p className="inspector-desc">{pickText(selectedDef.description, locale)}</p>
 
-          {/* In-panel Queue Congestion Warning (between description & 1x/10x/MAX bar!) */}
+          {/* In-panel Queue Congestion Warning (ONLY when any single lane has >= 3 queuing cats!) */}
           {selectedProg.unlocked && congestedIds.includes(selectedDef.id) && (
             <div className="inspector-queue-alert" data-testid="inspector-queue-alert">
               {copy.queueWarnBanner}
             </div>
           )}
+
+          {/* Live Room Operations Analytics Strip (Avg Service Time | Est. Throughput | Current Queue) */}
+          {selectedProg.unlocked && (() => {
+            const effectiveCap = selectedDef.id === 'lounge' ? selectedStats.seats * 2 : selectedStats.seats;
+            const avgTimePerCat = selectedStats.durationSec / Math.max(1, effectiveCap);
+            const throughputPerMin = (effectiveCap / Math.max(0.5, selectedStats.durationSec)) * 60;
+            const queuedNow = roomQueues[selectedDef.id] || 0;
+            return (
+              <div className="inspector-analytics-strip" data-testid="inspector-analytics">
+                <div className="analytics-chip">
+                  <span>{copy.analyticsAvgTime}</span>
+                  <strong>{avgTimePerCat.toFixed(1)}{copy.analyticsPerStudent}</strong>
+                </div>
+                <div className="analytics-chip">
+                  <span>{copy.analyticsThroughput}</span>
+                  <strong>{throughputPerMin.toFixed(1)}{copy.analyticsPerMinUnit}</strong>
+                </div>
+                <div className="analytics-chip">
+                  <span>{copy.analyticsQueueCount}</span>
+                  <strong>{queuedNow} {copy.analyticsPersonsUnit}</strong>
+                </div>
+              </div>
+            );
+          })()}
 
           {!selectedProg.unlocked ? (
             <div className="inspector-unlock-box">
@@ -1387,6 +1414,7 @@ export default function App() {
               </div>
             </div>
           )}
+          </div>
         </aside>
       )}
 

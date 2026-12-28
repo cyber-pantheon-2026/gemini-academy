@@ -433,22 +433,61 @@ body,
   color: #fde047;
 }
 
-/* Ornate Room Inspector — Vertically Centered with generous right margin & 2-col Grid Cards */
+/* Ornate Room Inspector — Vertically Centered, UNIFORM FIXED HEIGHT across all rooms! */
 .facility-inspector {
   position: absolute;
   top: 50%;
   right: 24px;
   transform: translateY(-50%);
   z-index: 25;
-  width: min(376px, calc(100vw - 32px));
-  max-height: min(78vh, 640px);
-  overflow-y: auto;
+  width: min(380px, calc(100vw - 32px));
+  height: min(76vh, 560px);
+  display: flex;
+  flex-direction: column;
   padding: 18px;
   border-radius: 22px;
   background: var(--royal-panel);
   border: 2.5px solid var(--gold-border);
   box-shadow: 0 22px 52px rgba(8, 6, 24, 0.72), inset 0 1px 0 rgba(254, 240, 138, 0.32);
   backdrop-filter: blur(12px);
+  overflow: hidden;
+}
+
+.inspector-scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.inspector-analytics-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.analytics-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  text-align: center;
+}
+
+.analytics-chip span {
+  font-size: 10px;
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.analytics-chip strong {
+  font-size: 12px;
+  color: #7dd3fc;
+  font-weight: 900;
 }
 
 .inspector-queue-alert {
