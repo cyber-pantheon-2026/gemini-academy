@@ -56,6 +56,14 @@ export interface UiCopy {
   swiftShoesDesc: string;
   swiftShoesUpgradeBtn: string;
   swiftShoesMaxed: string;
+  starterIqTitle: string;
+  starterIqDesc: string;
+  starterIqUpgradeBtn: string;
+  starterIqMaxed: string;
+  milestoneDiffHint: string;
+  examQualityMaxed: string;
+  roomPassRateLabel: string;
+  campusPassRatesTitle: string;
   upgradeCounterBtn: string;
   admCounterLabel: string;
   admSpeedLabel: string;
@@ -276,6 +284,14 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     swiftShoesDesc: '永久提升全校哈基米步速（每級 +15%，最高 Lv.10）',
     swiftShoesUpgradeBtn: '強化迅捷鞋',
     swiftShoesMaxed: '已達最高星光極速！',
+    starterIqTitle: '新生入學基礎智商突破',
+    starterIqDesc: '每升 1 世代永久提升全體新生 +35 IQ、全校通過率 +5%、學費產值 +20%（純鑽石世代升階）',
+    starterIqUpgradeBtn: '世代突破',
+    starterIqMaxed: '已達終極奇點世代！',
+    milestoneDiffHint: '升星收益大幅提升，但課程難度提高、通過率將下降（需配置導師與強化品質）',
+    examQualityMaxed: '已達極限上限 (MAX Lv.10)',
+    roomPassRateLabel: '本室預估通過率',
+    campusPassRatesTitle: '各教室與考場即時通過率',
     upgradeCounterBtn: '增設櫃檯',
     admCounterLabel: '報到櫃檯',
     admSpeedLabel: '報到處理速度',
@@ -576,6 +592,14 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     swiftShoesDesc: 'Permanently boosts walking speed for all Gemini cats (+15%/lv, max Lv.10)',
     swiftShoesUpgradeBtn: 'Upgrade Swift Shoes',
     swiftShoesMaxed: 'Max Starlight Velocity!',
+    starterIqTitle: 'Freshman Base IQ Breakthrough',
+    starterIqDesc: 'Each generational leap grants all freshmen +35 IQ, +5% campus pass rate & +20% tuition (Gems only)',
+    starterIqUpgradeBtn: 'Evolve Model',
+    starterIqMaxed: 'Max Singularity Generation!',
+    milestoneDiffHint: 'Star-up boosts output greatly, but raises course difficulty & lowers pass rate (assign Faculty & boost Quality)',
+    examQualityMaxed: 'MAX LIMIT (Lv.10/10)',
+    roomPassRateLabel: 'Room Est. Pass Rate',
+    campusPassRatesTitle: 'Live Classroom & Exam Pass Rates',
     upgradeCounterBtn: 'Add Counter',
     admCounterLabel: 'Check-in Counters',
     admSpeedLabel: 'Check-in Speed',
@@ -876,6 +900,14 @@ export const UI_COPY: Record<Locale, UiCopy> = {
     swiftShoesDesc: '全生徒の歩行速度を恒久強化（Lv毎に+15%、最大Lv.10）',
     swiftShoesUpgradeBtn: 'シューズを強化',
     swiftShoesMaxed: '最速スターライト達成！',
+    starterIqTitle: '新入生基礎IQブレイクスルー',
+    starterIqDesc: '世代昇格ごとに全生徒 +35 IQ、全校合格率 +5%、授業料 +20%（宝石限定）',
+    starterIqUpgradeBtn: '世代を突破',
+    starterIqMaxed: '究極シンギュラリティ世代到達！',
+    milestoneDiffHint: '昇星で産出が大幅増加しますが、難易度が上がり合格率が低下します（導師配置と品質強化推奨）',
+    examQualityMaxed: '上限到達 (MAX Lv.10)',
+    roomPassRateLabel: '推定合格率',
+    campusPassRatesTitle: '教室・試験場のリアルタイム合格率',
     upgradeCounterBtn: 'カウンター増設',
     admCounterLabel: '受付カウンター',
     admSpeedLabel: '受付処理速度',

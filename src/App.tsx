@@ -44,10 +44,12 @@ import {
   WING_MAP,
 } from './data/academyData';
 import {
+  EXAM_QUALITY_MAX_LEVEL,
   GROWTH_EXAM,
   GROWTH_OUTPUT,
   GROWTH_SPEED,
   MIN_OFFLINE_POPUP_SECONDS,
+  STARTER_IQ_MAX_TIER,
   SWIFT_SHOES_MAX_LEVEL,
   applyOfflineEarnings,
   computeBulkUpgrade,
@@ -56,6 +58,7 @@ import {
   ensureDailyState,
   formatDuration,
   formatNumber,
+  formatStarBadges,
   getCampusPopulationCap,
   getDailyQuestProgress,
   getDailyQuestsForDate,
@@ -72,10 +75,17 @@ import {
   getRecipeRevenuePerSec,
   getRecipeUpgradeCost,
   getRelicUpgradeCostGems,
+  getRoomPassRate,
+  getRoomPassRateBreakdown,
   getRoomStats,
   getSatisfactionStarRating,
   getSatisfactionTuitionMultiplier,
   getSecondsUntilMidnight,
+  getStarterIqBonus,
+  getStarterIqGenLabel,
+  getStarterIqPassBonus,
+  getStarterIqTuitionMult,
+  getStarterIqUpgradeCostGems,
   getSwiftShoesCost,
   getSwiftShoesSpeedMult,
   isExamCharmActive,
@@ -452,6 +462,26 @@ export default function App() {
     showToast(`👟 ${copy.swiftShoesTitle} Lv.${lvl + 1}!`);
   };
 
+  const handleUpgradeStarterIq = () => {
+    const tier = save.starterIqTier || 0;
+    if (tier >= STARTER_IQ_MAX_TIER) return;
+    const gemCost = getStarterIqUpgradeCostGems(tier);
+    if (save.gems < gemCost) return;
+    academyAudio.playUpgrade();
+    setSave((prev) => {
+      const daily = ensureDailyState(prev);
+      return {
+        ...prev,
+        gems: prev.gems - gemCost,
+        starterIqTier: (prev.starterIqTier || 0) + 1,
+        totalUpgradesBought: (prev.totalUpgradesBought || 0) + 1,
+        dailyState: { ...daily, upgrades: daily.upgrades + 1 },
+        updatedAt: Date.now(),
+      };
+    });
+    showToast(`🧠 ${copy.starterIqTitle} → ${getStarterIqGenLabel(tier + 1)} (+35 IQ)!`);
+  };
+
   const handleUnlockWing = (wingId: WingId) => {
     const wing = WING_MAP[wingId];
     if (
@@ -683,7 +713,12 @@ export default function App() {
           : field === 'speedLevel'
             ? GROWTH_SPEED
             : GROWTH_EXAM;
-    const maxLvl = field === 'seatLevel' ? def.maxSeats - def.baseSeats + 1 : 999;
+    const maxLvl =
+      field === 'seatLevel'
+        ? def.maxSeats - def.baseSeats + 1
+        : field === 'examLevel'
+          ? EXAM_QUALITY_MAX_LEVEL
+          : 999;
 
     const bulk = computeBulkUpgrade(baseCost, growth, prog[field], save.buyMode, save.gold, maxLvl);
     if (bulk.count <= 0 || save.gold < bulk.totalCost) return;
@@ -737,7 +772,7 @@ export default function App() {
       const specialty = FACULTY_MAP[id].specialtyRoom;
       const eligibleRooms = ROOMS.filter(
         (r) =>
-          (r.kind === 'training' || r.kind === 'exam') &&
+          r.kind === 'training' &&
           save.unlockedWings.includes(r.wingId) &&
           save.rooms[r.id]?.unlocked &&
           !occupied.has(r.id)
@@ -1524,9 +1559,21 @@ export default function App() {
               <div>
                 <h3>{pickText(selectedDef.name, locale)}</h3>
                 <p>
-                  {selectedProg.unlocked
-                    ? `Lv.${selectedProg.outputLevel} · ×${selectedStats.milestoneMult}`
-                    : copy.locked}
+                  {selectedProg.unlocked ? (
+                    <>
+                      Lv.{selectedProg.outputLevel} · ×{selectedStats.milestoneMult}
+                      {(selectedDef.kind === 'training' || selectedDef.kind === 'exam') && (
+                        <span
+                          data-testid="inspector-star-badge"
+                          style={{ marginLeft: 8, color: '#FDE047', fontWeight: 700 }}
+                        >
+                          {formatStarBadges(selectedStats.starTier)} (★{selectedStats.starTier})
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    copy.locked
+                  )}
                 </p>
               </div>
             </div>
@@ -1631,10 +1678,13 @@ export default function App() {
               </div>
 
               {selectedDef.id !== 'admissions' && nextMilestone && (
-                <div className="milestone-box">
+                <div className="milestone-box" data-testid="inspector-milestone-box">
                   <div className="milestone-row">
                     <span>
-                      ✨ {copy.milestoneNext}: Lv.{nextMilestone.target} (×{nextMilestone.mult})
+                      ✨ {copy.milestoneNext}: Lv.{nextMilestone.target} (×{nextMilestone.mult}
+                      {(selectedDef.kind === 'training' || selectedDef.kind === 'exam') &&
+                        ` · ★${nextMilestone.nextStar} / -${nextMilestone.nextStarPenaltyPct}%`}
+                      )
                     </span>
                     <strong>
                       {selectedProg.outputLevel}/{nextMilestone.target}
@@ -1647,6 +1697,30 @@ export default function App() {
                       }}
                     />
                   </div>
+                  {(selectedDef.kind === 'training' || selectedDef.kind === 'exam') && (() => {
+                    const bd = getRoomPassRateBreakdown(save, selectedDef.id);
+                    const pct = Math.round(bd.passRate * 100);
+                    return (
+                      <div style={{ marginTop: 6, fontSize: 11, color: '#FBBF24' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                          <span>⚠️ {copy.milestoneDiffHint}</span>
+                          <strong
+                            data-testid="inspector-room-pass-rate"
+                            style={{ color: pct < 50 ? '#FB7185' : '#4ADE80' }}
+                          >
+                            {copy.roomPassRateLabel}: {pct}%
+                          </strong>
+                        </div>
+                        <div style={{ marginTop: 3, fontSize: 10.5, color: '#cbd5e1', opacity: 0.92 }}>
+                          {locale === 'zh-TW'
+                            ? `明細：基礎 ${bd.basePct}% − 星等 ${bd.penaltyPct}% + 品質 ${bd.qualityPct}% + 導師 ${bd.facultyPct}% + 世代智商 ${bd.starterIqPct}%`
+                            : locale === 'ja'
+                              ? `内訳：基礎 ${bd.basePct}% − 星 ${bd.penaltyPct}% + 品質 ${bd.qualityPct}% + 導師 ${bd.facultyPct}% + 世代IQ ${bd.starterIqPct}%`
+                              : `Breakdown: Base ${bd.basePct}% − Stars ${bd.penaltyPct}% + Quality ${bd.qualityPct}% + Faculty ${bd.facultyPct}% + Gen-IQ ${bd.starterIqPct}%`}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
@@ -1733,8 +1807,10 @@ export default function App() {
                     GROWTH_EXAM,
                     selectedProg.examLevel,
                     save.buyMode,
-                    save.gold
+                    save.gold,
+                    EXAM_QUALITY_MAX_LEVEL
                   );
+                  const examQualityMaxed = selectedProg.examLevel >= EXAM_QUALITY_MAX_LEVEL;
                   return (
                     <>
                       {selectedDef.id === 'lounge' && (() => {
@@ -1816,13 +1892,16 @@ export default function App() {
                         <button
                           type="button"
                           className="action-btn secondary"
-                          disabled={save.gold < examBulk.totalCost}
+                          data-testid="upgrade-exam-quality-btn"
+                          disabled={examQualityMaxed || save.gold < examBulk.totalCost}
                           onClick={() => handleBulkUpgradeRoom(selectedDef.id, 'examLevel')}
                         >
                           <span>
-                            {copy.upgradeExamBtn} (+{examBulk.count})
+                            {examQualityMaxed
+                              ? copy.examQualityMaxed
+                              : `${copy.upgradeExamBtn} (Lv.${selectedProg.examLevel}/${EXAM_QUALITY_MAX_LEVEL} · +${examBulk.count})`}
                           </span>
-                          <b>{formatNumber(examBulk.totalCost)} G</b>
+                          <b>{examQualityMaxed ? 'MAX' : `${formatNumber(examBulk.totalCost)} G`}</b>
                         </button>
                       )}
 
@@ -1928,6 +2007,49 @@ export default function App() {
             {/* Arcane Shop Tab: Permanent Swift Shoes, Relics & Boosts */}
             {activeTab === 'shop' && (
               <div className="drawer-grid-wrap">
+                {/* v3.2 Flagship Diamond Tier Upgrade: Freshman Starter IQ Breakthrough (Gen-1 -> Gen-11!) */}
+                {(() => {
+                  const iqTier = save.starterIqTier || 0;
+                  const maxed = iqTier >= STARTER_IQ_MAX_TIER;
+                  const gemCost = getStarterIqUpgradeCostGems(iqTier);
+                  const curGen = getStarterIqGenLabel(iqTier);
+                  const nextGen = getStarterIqGenLabel(iqTier + 1);
+                  const bonusIq = getStarterIqBonus(iqTier);
+                  const passPct = Math.round(getStarterIqPassBonus(iqTier) * 100);
+                  const tuitionPct = Math.round((getStarterIqTuitionMult(iqTier) - 1) * 100);
+                  return (
+                    <div
+                      className="prestige-card"
+                      data-testid="starter-iq-card"
+                      style={{ borderColor: 'rgba(56, 189, 248, 0.5)' }}
+                    >
+                      <div>
+                        <div className="prestige-eyebrow" style={{ color: '#38BDF8' }}>
+                          🧠 {copy.starterIqTitle} · {curGen} (+{bonusIq} IQ · +{passPct}% PASS · +{tuitionPct}% G)
+                        </div>
+                        <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#e2e8f0' }}>
+                          {copy.starterIqDesc}
+                        </p>
+                      </div>
+                      {maxed ? (
+                        <div className="max-badge">{copy.starterIqMaxed}</div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="action-btn"
+                          style={{ background: 'linear-gradient(135deg, #0284c7, #6366f1)', color: '#fff' }}
+                          disabled={save.gems < gemCost}
+                          data-testid="upgrade-starter-iq-btn"
+                          onClick={handleUpgradeStarterIq}
+                        >
+                          <span>{copy.starterIqUpgradeBtn} → {nextGen}</span>
+                          <b>{formatNumber(gemCost)} 💎</b>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Permanent Campus Walk Speed Upgrade: Starlight Swift Shoes (Lv.1-10) */}
                 {(() => {
                   const shoeLvl = save.swiftShoesLevel || 0;
@@ -2057,7 +2179,8 @@ export default function App() {
                   (unlockedBreedDefs.reduce((acc, b) => acc + b.outputMultiplier, 0) /
                     Math.max(1, unlockedBreedDefs.length)) *
                     22 +
-                  save.headmasterRank * 6
+                  save.headmasterRank * 6 +
+                  getStarterIqBonus(save.starterIqTier || 0)
               );
               const qualityGrade =
                 avgQualityScore >= 165 ? 'SSS' : avgQualityScore >= 145 ? 'SS' : avgQualityScore >= 130 ? 'S' : 'A+';
@@ -2194,6 +2317,62 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* v3.2 Live Per-Classroom & Exam Hall Pass Rate Overview */}
+                  <div
+                    data-testid="campus-pass-rates-overview"
+                    style={{
+                      marginTop: 10,
+                      marginBottom: 10,
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: 'rgba(15, 23, 42, 0.55)',
+                      border: '1px solid rgba(148, 163, 184, 0.2)',
+                    }}
+                  >
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#FDE047', marginBottom: 8 }}>
+                      📊 {copy.campusPassRatesTitle}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {ROOMS.filter(
+                        (r) =>
+                          (r.kind === 'training' || r.kind === 'exam') &&
+                          save.unlockedWings.includes(r.wingId) &&
+                          save.rooms[r.id]?.unlocked
+                      ).map((r) => {
+                        const rStats = getRoomStats(save, r.id);
+                        const rPct = Math.round(getRoomPassRate(save, r.id) * 100);
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => {
+                              academyAudio.playClick();
+                              setActiveTab(null);
+                              setSelectedRoom(r.id);
+                            }}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              padding: '5px 10px',
+                              borderRadius: 999,
+                              background: 'rgba(30, 41, 59, 0.85)',
+                              border: `1px solid ${rPct < 50 ? 'rgba(251, 113, 133, 0.55)' : 'rgba(74, 222, 128, 0.35)'}`,
+                              color: '#f8fafc',
+                              fontSize: 12,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <span>{r.icon}</span>
+                            <span>{pickText(r.name, locale)}</span>
+                            <span style={{ color: '#FDE047', fontWeight: 700 }}>★{rStats.starTier}</span>
+                            <strong style={{ color: rPct < 50 ? '#FB7185' : '#4ADE80' }}>{rPct}%</strong>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="analytics-section-head">
                     <span>🐱 {copy.analyticsBreedDist}</span>
                   </div>
@@ -2286,7 +2465,7 @@ export default function App() {
                   const assignedRoom = save.facultyAssignments[prof.id] ?? null;
                   const assignableRooms = ROOMS.filter(
                     (r) =>
-                      (r.kind === 'training' || r.kind === 'exam') &&
+                      r.kind === 'training' &&
                       save.unlockedWings.includes(r.wingId) &&
                       save.rooms[r.id]?.unlocked
                   );

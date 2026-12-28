@@ -35,25 +35,104 @@ export const MIN_OFFLINE_POPUP_SECONDS = 60;
 // Hardcore balanced exponential cost curves (prevents 2-minute runaway inflation!)
 export const GROWTH_OUTPUT = 1.35;
 export const GROWTH_SPEED = 1.38;
-export const GROWTH_EXAM = 1.40;
+// v3.2 Steep 4.8x per-level cost curve + hard MAX Lv.10 cap for Quality Boost!
+export const GROWTH_EXAM = 4.8;
+export const EXAM_QUALITY_MAX_LEVEL = 10;
+export const BASE_EXAM_PASS_RATE = 0.88;
+export const MIN_EXAM_PASS_RATE = 0.10;
+export const MAX_EXAM_PASS_RATE = 0.98;
+export const EXAM_MAX_CONSECUTIVE_RETAKES = 2;
+export const EXAM_RETAKE_STAMINA_COST = 28;
+export const EXAM_MIN_STAMINA_TO_RETAKE = 30;
 
 /**
- * Modest, non-explosive milestone multipliers (Lv.10 = 1.5x, Lv.25 = 2.0x, Lv.50 = 2.5x, Lv.100 = 3.0x).
+ * v3.2 Endless Classroom Milestone Star Tier (`0★` -> `1★` @ Lv.10 -> `2★` @ Lv.25 -> `3★` @ Lv.50 -> `4★` @ Lv.100 -> `+1★` every +50 levels).
  */
-export function getMilestoneMultiplier(level: number): number {
-  if (level >= 100) return 3.0;
-  if (level >= 50) return 2.5;
-  if (level >= 25) return 2.0;
-  if (level >= 10) return 1.5;
-  return 1.0;
+export function getRoomStarTier(level: number): number {
+  if (level < 10) return 0;
+  if (level < 25) return 1;
+  if (level < 50) return 2;
+  if (level < 100) return 3;
+  return 4 + Math.floor((level - 100) / 50);
 }
 
-export function getNextMilestone(level: number): { target: number; mult: number } | null {
-  if (level < 10) return { target: 10, mult: 1.5 };
-  if (level < 25) return { target: 25, mult: 2.0 };
-  if (level < 50) return { target: 50, mult: 2.5 };
-  if (level < 100) return { target: 100, mult: 3.0 };
-  return null;
+/**
+ * v3.2 Steep Curriculum Difficulty Penalty per Star Tier:
+ * 0★: 0% | 1★: -8% | 2★: -20% (-12%) | 3★: -36% (-16%) | 4★: -58% (-22%) | 5★+: -20% per extra star!
+ */
+export function getStarDifficultyPenalty(stars: number): number {
+  if (stars <= 0) return 0;
+  if (stars === 1) return 0.08;
+  if (stars === 2) return 0.20;
+  if (stars === 3) return 0.36;
+  if (stars === 4) return 0.58;
+  return 0.58 + (stars - 4) * 0.20;
+}
+
+export function formatStarBadges(stars: number): string {
+  const s = Math.max(0, Math.floor(stars));
+  if (s <= 5) {
+    return `${'★'.repeat(s)}${'☆'.repeat(5 - s)}`;
+  }
+  return `★★★★★ +${s - 5}★`;
+}
+
+/**
+ * Endless milestone multipliers (0★=1.0x, 1★=1.5x, 2★=2.0x, 3★=2.5x, 4★=3.0x, +0.5x per extra star!).
+ */
+export function getMilestoneMultiplier(level: number): number {
+  const stars = getRoomStarTier(level);
+  return 1.0 + stars * 0.5;
+}
+
+export function getNextMilestone(level: number): {
+  target: number;
+  mult: number;
+  nextStar: number;
+  nextStarPenaltyPct: number;
+} {
+  if (level < 10) return { target: 10, mult: 1.5, nextStar: 1, nextStarPenaltyPct: 8 };
+  if (level < 25) return { target: 25, mult: 2.0, nextStar: 2, nextStarPenaltyPct: 12 };
+  if (level < 50) return { target: 50, mult: 2.5, nextStar: 3, nextStarPenaltyPct: 16 };
+  if (level < 100) return { target: 100, mult: 3.0, nextStar: 4, nextStarPenaltyPct: 22 };
+  const extra = Math.floor((level - 100) / 50) + 1;
+  return {
+    target: 100 + extra * 50,
+    mult: 3.0 + extra * 0.5,
+    nextStar: 4 + extra,
+    nextStarPenaltyPct: 20,
+  };
+}
+
+export interface ExamFailureResolution {
+  action: 'retake' | 'yield_and_rest';
+  nextRetakeCount: number;
+  nextStamina: number;
+}
+
+/**
+ * v3.2 Retake & Yield-Seat Rest Loop (prevents infinite seat deadlock on low pass rates!):
+ * - If stamina after attempt >= 30 and consecutive retakes < 2 -> stays to retake (`❌ 補考！`).
+ * - Otherwise -> immediately yields seat and heads to Dining Hall / Garden Bench to recover!
+ */
+export function resolveExamFailure(
+  stamina: number,
+  retakeCount: number,
+  maxRetakes = EXAM_MAX_CONSECUTIVE_RETAKES
+): ExamFailureResolution {
+  const nextStamina = Math.max(0, stamina - EXAM_RETAKE_STAMINA_COST);
+  if (retakeCount < maxRetakes && nextStamina >= EXAM_MIN_STAMINA_TO_RETAKE) {
+    return {
+      action: 'retake',
+      nextRetakeCount: retakeCount + 1,
+      nextStamina,
+    };
+  }
+  return {
+    action: 'yield_and_rest',
+    nextRetakeCount: 0,
+    nextStamina,
+  };
 }
 
 export function computeBulkUpgrade(
@@ -100,6 +179,45 @@ export function getLocalDateKey(nowMs = Date.now()): string {
 }
 
 export const SWIFT_SHOES_MAX_LEVEL = 10;
+export const STARTER_IQ_MAX_TIER = 10;
+
+// v3.2 Flagship Diamond Tier Upgrade: Starter IQ Breakthrough (Gen-1 -> Gen-2 -> ... -> Gen-11!)
+// Steep ~3x gem scaling per generational leap: 50 -> 160 -> 480 -> 1,400 -> 3,800 -> 9,800💎...
+const STARTER_IQ_GEM_COSTS = [50, 160, 480, 1_400, 3_800, 9_800, 25_000, 65_000, 165_000, 420_000];
+
+export function getStarterIqUpgradeCostGems(tier: number): number {
+  const safeTier = Math.max(0, Math.floor(tier));
+  if (safeTier < STARTER_IQ_GEM_COSTS.length) return STARTER_IQ_GEM_COSTS[safeTier];
+  const last = STARTER_IQ_GEM_COSTS[STARTER_IQ_GEM_COSTS.length - 1];
+  return Math.round(last * Math.pow(2.8, safeTier - STARTER_IQ_GEM_COSTS.length + 1));
+}
+
+export function getStarterIqGenLabel(tier: number): string {
+  return `Gen-${Math.max(0, Math.floor(tier)) + 1}`;
+}
+
+export function getStarterIqBonus(tier: number): number {
+  return Math.max(0, Math.floor(tier)) * 35;
+}
+
+export function getStarterIqPassBonus(tier: number): number {
+  return Math.max(0, Math.floor(tier)) * 0.05;
+}
+
+export function getStarterIqTuitionMult(tier: number): number {
+  return 1 + Math.max(0, Math.floor(tier)) * 0.20;
+}
+
+/** v3.2 Quality Boost gold multiplier (+12% per quality level -> up to x2.08 at MAX Lv.10!). */
+export function getQualityGoldMultiplier(examLevel: number): number {
+  const clamped = Math.min(EXAM_QUALITY_MAX_LEVEL, Math.max(1, Math.floor(examLevel || 1)));
+  return 1 + (clamped - 1) * 0.12;
+}
+
+/** v3.2 Student IQ gold multiplier (IQ 100 = 1.0x, IQ 225 = 1.5x, IQ 350 = 2.0x!). */
+export function getStudentIqGoldMultiplier(iq: number): number {
+  return 1 + Math.max(0, (iq || 100) - 100) / 250;
+}
 
 // v2.7 Steep 7x per-level scaling (within 5x-10x target!) for meaningful long-term speed progression
 export function getSwiftShoesCost(level: number): number {
@@ -289,6 +407,7 @@ export function createInitialSave(nowMs = Date.now(), locale: Locale = 'zh-TW'):
     ownedRelics: [],
     relicLevels: {},
     swiftShoesLevel: 0,
+    starterIqTier: 0,
     overclockUntil: 0,
     examCharmUntil: 0,
     rooms,
@@ -364,6 +483,8 @@ export function isExamCharmActive(save: AcademySave, nowMs = Date.now()): boolea
 }
 
 export function getAssignedFacultyForRoom(save: AcademySave, roomId: RoomId): FacultyId | null {
+  // v3.2 Benchmark Exam Hall is a DogFood E2E QA exam hall (NOT a teaching classroom) — strictly no faculty!
+  if (ROOM_MAP[roomId]?.kind !== 'training') return null;
   for (const id of Object.keys(save.facultyAssignments) as FacultyId[]) {
     if ((save.faculty[id] || 0) > 0 && save.facultyAssignments[id] === roomId) {
       return id;
@@ -390,6 +511,9 @@ export interface ComputedRoomStats {
   durationSec: number;
   outputGold: number;
   examPassContribution: number;
+  qualityPassBonus: number;
+  facultyMentorshipBonus: number;
+  starTier: number;
   milestoneMult: number;
   assignedFaculty: FacultyId | null;
 }
@@ -452,12 +576,20 @@ export function getRoomStats(
         overclockMult *
         getSatisfactionTuitionMultiplier(save.satisfactionScore ?? 82) *
         getHeadmasterOutputMultiplier(save) *
-        getAverageVariantOutputMultiplier(save)
+        getAverageVariantOutputMultiplier(save) *
+        getStarterIqTuitionMult(save.starterIqTier || 0) *
+        getQualityGoldMultiplier(examLvl)
     )
   );
 
-  const examPassContribution =
-    def.baseExamBonus + (examLvl - 1) * 0.02 + facExamBonus;
+  const clampedExamLvl = Math.min(EXAM_QUALITY_MAX_LEVEL, Math.max(1, examLvl));
+  // v3.2 Quality Boost capped at MAX Lv.10 (+36% max at Lv.10); Faculty mentorship provides +10%..+55% rescue!
+  const qualityPassBonus = (clampedExamLvl - 1) * 0.04;
+  const facultyMentorshipBonus = assignedFaculty
+    ? Math.min(0.55, 0.10 + facExamBonus * 1.6)
+    : 0;
+  const examPassContribution = qualityPassBonus + facultyMentorshipBonus;
+  const starTier = getRoomStarTier(outLvl);
 
   return {
     seats,
@@ -465,11 +597,81 @@ export function getRoomStats(
     durationSec,
     outputGold,
     examPassContribution,
+    qualityPassBonus,
+    facultyMentorshipBonus,
+    starTier,
     milestoneMult,
     assignedFaculty,
   };
 }
 
+/**
+ * v3.2 Per-room pass rate (for Inspector breakdown & curriculum strategy).
+ */
+export function getRoomPassRate(
+  save: AcademySave,
+  roomId: RoomId,
+  variantId?: CatVariantId,
+  nowMs = Date.now()
+): number {
+  if (isExamCharmActive(save, nowMs)) return 1.0;
+  const relics = getRelicBonuses(save);
+  const stats = getRoomStats(save, roomId, nowMs);
+  const penalty = getStarDifficultyPenalty(stats.starTier);
+
+  let pass =
+    BASE_EXAM_PASS_RATE -
+    penalty +
+    stats.examPassContribution +
+    getStarterIqPassBonus(save.starterIqTier || 0) +
+    relics.examBonus;
+  if (variantId && CAT_VARIANT_MAP[variantId]) {
+    pass += CAT_VARIANT_MAP[variantId].examAptitudeBonus;
+  }
+  return Math.max(MIN_EXAM_PASS_RATE, Math.min(MAX_EXAM_PASS_RATE, pass));
+}
+
+export interface RoomPassRateBreakdown {
+  passRate: number;
+  basePct: number;
+  penaltyPct: number;
+  qualityPct: number;
+  facultyPct: number;
+  starterIqPct: number;
+  relicPct: number;
+}
+
+/**
+ * v3.2 Transparent per-room pass rate breakdown for Inspector & Campus Analytics Hub!
+ */
+export function getRoomPassRateBreakdown(
+  save: AcademySave,
+  roomId: RoomId,
+  nowMs = Date.now()
+): RoomPassRateBreakdown {
+  const relics = getRelicBonuses(save);
+  const stats = getRoomStats(save, roomId, nowMs);
+  const penalty = getStarDifficultyPenalty(stats.starTier);
+  const starterIqBonus = getStarterIqPassBonus(save.starterIqTier || 0);
+  const passRate = getRoomPassRate(save, roomId, undefined, nowMs);
+  return {
+    passRate,
+    basePct: Math.round(BASE_EXAM_PASS_RATE * 100),
+    penaltyPct: Math.round(penalty * 100),
+    qualityPct: Math.round(stats.qualityPassBonus * 100),
+    facultyPct: Math.round(stats.facultyMentorshipBonus * 100),
+    starterIqPct: Math.round(starterIqBonus * 100),
+    relicPct: Math.round(relics.examBonus * 100),
+  };
+}
+
+/**
+ * v3.2 Campus-wide Benchmark Exam Pass Rate:
+ * - Starts at 88% (0★) — pure +1 output upgrades NEVER reduce pass rate until crossing a star milestone!
+ * - Uses the highest unlocked training/exam curriculum star tier for difficulty penalty.
+ * - Rescued by Quality Boost (capped at MAX Lv.10 -> +36% max, insufficient alone at 4★–5★+)
+ *   and strategic Faculty Mentorship (+10%..+55% per assigned classroom mentor!).
+ */
 export function getExamPassRate(
   save: AcademySave,
   variantId?: CatVariantId,
@@ -478,22 +680,36 @@ export function getExamPassRate(
   if (isExamCharmActive(save, nowMs)) return 1.0;
 
   const relics = getRelicBonuses(save);
-  let pass = 0.44 + relics.examBonus;
-  const examStats = getRoomStats(save, 'exam', nowMs);
-  pass += examStats.examPassContribution;
+  let highestStars = 0;
+  let bestQualityBonus = 0;
+  let totalFacultyRescue = 0;
 
   for (const r of ROOMS) {
-    if (r.kind === 'training' && save.rooms[r.id]?.unlocked) {
-      pass += getRoomStats(save, r.id, nowMs).examPassContribution * 0.35;
+    if ((r.kind === 'training' || r.kind === 'exam') && save.rooms[r.id]?.unlocked) {
+      const st = getRoomStats(save, r.id, nowMs);
+      if (st.starTier > highestStars) highestStars = st.starTier;
+      if (st.qualityPassBonus > bestQualityBonus) bestQualityBonus = st.qualityPassBonus;
+      // Teaching classroom mentors contribute 85% of their mentorship bonus to campus-wide exam readiness
+      if (r.kind === 'training') {
+        totalFacultyRescue += st.facultyMentorshipBonus * 0.85;
+      }
     }
   }
 
-  if (save.headmasterRank >= 3) pass += 0.05;
+  const penalty = getStarDifficultyPenalty(highestStars);
+  let pass =
+    BASE_EXAM_PASS_RATE -
+    penalty +
+    bestQualityBonus +
+    Math.min(0.75, totalFacultyRescue) +
+    getStarterIqPassBonus(save.starterIqTier || 0) +
+    relics.examBonus;
+
   if (variantId && CAT_VARIANT_MAP[variantId]) {
     pass += CAT_VARIANT_MAP[variantId].examAptitudeBonus;
   }
 
-  return Math.max(0.35, Math.min(0.98, pass));
+  return Math.max(MIN_EXAM_PASS_RATE, Math.min(MAX_EXAM_PASS_RATE, pass));
 }
 
 export function getRecipeRevenuePerSec(

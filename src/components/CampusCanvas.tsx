@@ -33,8 +33,11 @@ import {
   getExamPassRate,
   getRelicBonuses,
   getRoomStats,
+  getStarterIqBonus,
+  getStudentIqGoldMultiplier,
   getSwiftShoesSpeedMult,
   isOverclockActive,
+  resolveExamFailure,
 } from '../engine/simulation';
 import { spriteAnimator } from '../engine/spriteAnimator';
 import { pickText } from '../i18n';
@@ -557,6 +560,21 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     });
   }, [focusStudentReq]);
 
+  const prevStarterIqTierRef = useRef<number>(save.starterIqTier || 0);
+  useEffect(() => {
+    const nextTier = save.starterIqTier || 0;
+    const prevTier = prevStarterIqTierRef.current;
+    if (nextTier > prevTier) {
+      const deltaIq = getStarterIqBonus(nextTier) - getStarterIqBonus(prevTier);
+      for (const st of studentsRef.current) {
+        st.iq += deltaIq;
+      }
+      prevStarterIqTierRef.current = nextTier;
+    } else if (nextTier < prevTier) {
+      prevStarterIqTierRef.current = nextTier;
+    }
+  }, [save.starterIqTier]);
+
   useEffect(() => {
     spriteAnimator.loadAll();
   }, []);
@@ -735,7 +753,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           stage: 'walking',
           completedCourses: 0,
           stamina: 95,
-          iq: 110 + ((i * 9) % 35),
+          iq: 110 + ((i * 9) % 35) + getStarterIqBonus(saveRef.current.starterIqTier || 0),
           petBoostSec: 0,
           progress: 0,
           durationSec: 6.5,
@@ -902,7 +920,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           stage: 'walking',
           completedCourses: 0,
           stamina: 100,
-          iq: 105 + Math.floor(Math.random() * 55),
+          iq: 105 + Math.floor(Math.random() * 55) + getStarterIqBonus(s.starterIqTier || 0),
           petBoostSec: 0,
           progress: 0,
           durationSec: admStats.durationSec,
@@ -1228,9 +1246,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 routeStudentToRoom(st, goLoungeFirst ? 'lounge' : pickTrainingRoom(s), s);
               }
             } else {
-              const gold = Math.max(1, Math.round(roomStats.outputGold * vMult));
+              const iqGoldMult = getStudentIqGoldMultiplier(st.iq);
+              const gold = Math.max(1, Math.round(roomStats.outputGold * vMult * iqGoldMult));
               st.stamina = Math.max(25, st.stamina - 22);
-              st.iq = Math.min(200, st.iq + 5);
+              st.iq = Math.min(600, st.iq + 5);
               trainCbRef.current(gold);
               addPopup(st.gx, st.gy - 0.5, `+${formatNumber(gold)}G`, '#FACC15');
               st.completedCourses += 1;
@@ -1271,11 +1290,13 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           } else if (st.stage === 'examining') {
             const passRate = getExamPassRate(s, st.variantId);
             const passed = Math.random() < passRate;
-            const examGold = passed ? Math.round(roomStats.outputGold * vMult) : 0;
+            const iqGoldMult = getStudentIqGoldMultiplier(st.iq);
+            const examGold = passed ? Math.round(roomStats.outputGold * vMult * iqGoldMult) : 0;
             examCbRef.current(passed, examGold);
 
             if (passed) {
               st.examResult = 'pass';
+              st.retakeCount = 0;
               spawnBurst(st.gx, st.gy, 'star4', '#FDE047', 12);
               spawnBurst(st.gx, st.gy, 'ring', '#4ADE80', 2);
               addPopup(st.gx, st.gy - 0.8, `PASS! ✨ +${formatNumber(examGold)}G`, '#4ADE80');
@@ -1290,12 +1311,58 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 26 });
               }
             } else {
-              // Rich multi-layered experiment/exam failure VFX: 8 expanding dark-purple smoke puffs + 6 crimson-gold electric spark bolts!
+              // v3.2 Retake & Yield-Seat Rest Loop (zero permanent seat lock on low pass rates!)
               st.examResult = 'fail';
               spawnBurst(st.gx, st.gy, 'smoke', '#581C87', 8);
               spawnBurst(st.gx, st.gy, 'bolt', '#FB7185', 6);
-              addPopup(st.gx, st.gy - 0.8, '⚡💥 RETRY', '#FB7185');
-              routeStudentToRoom(st, 'lounge', s);
+              const res = resolveExamFailure(st.stamina, st.retakeCount || 0);
+              st.stamina = res.nextStamina;
+              st.retakeCount = res.nextRetakeCount;
+              const loc = localeRef.current;
+
+              if (res.action === 'retake') {
+                st.progress = 0;
+                st.stage = 'examining';
+                const retakeTxt =
+                  loc === 'zh-TW'
+                    ? `❌ 補考！(${res.nextRetakeCount}/2)`
+                    : loc === 'ja'
+                      ? `❌ 再試験！(${res.nextRetakeCount}/2)`
+                      : `❌ RETAKE! (${res.nextRetakeCount}/2)`;
+                addPopup(st.gx, st.gy - 0.85, retakeTxt, '#FB7185');
+              } else {
+                // Consecutive retakes exhausted or stamina depleted -> immediately YIELD seat & go rest!
+                st.seatIndex = -1;
+                const yieldTxt =
+                  loc === 'zh-TW'
+                    ? '😮‍💨 讓位休息'
+                    : loc === 'ja'
+                      ? '😮‍💨 席を譲って休憩'
+                      : '😮‍💨 YIELD & REST';
+                addPopup(st.gx, st.gy - 0.85, yieldTxt, '#F59E0B');
+
+                const freeBench =
+                  !s.rooms.lounge?.unlocked || Math.random() < 0.35
+                    ? CAMPUS_BENCH_SPOTS.find(
+                        (b) => !studentsRef.current.some((o) => o.id !== st.id && o.benchId === b.id)
+                      )
+                    : undefined;
+                if (freeBench) {
+                  st.benchId = freeBench.id;
+                  st.stage = 'walking';
+                  st.progress = 0;
+                  st.durationSec = 4.8;
+                  const bPath = findGridPath(
+                    { gx: st.gx, gy: st.gy },
+                    { gx: Math.round(freeBench.gx), gy: Math.round(freeBench.gy) }
+                  );
+                  if (bPath.length > 0) bPath[bPath.length - 1] = { gx: freeBench.gx, gy: freeBench.gy };
+                  else bPath.push({ gx: freeBench.gx, gy: freeBench.gy });
+                  st.path = bPath;
+                } else {
+                  routeStudentToRoom(st, 'lounge', s);
+                }
+              }
             }
           } else if (st.stage === 'resting') {
             if (st.benchId) {
@@ -1322,7 +1389,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             }
           } else if (st.stage === 'deploying') {
             st.hasWizardHat = true;
-            const prodGold = Math.round(roomStats.outputGold * vMult * 1.5);
+            const iqGoldMult = getStudentIqGoldMultiplier(st.iq);
+            const prodGold = Math.round(roomStats.outputGold * vMult * 1.5 * iqGoldMult);
             prodCbRef.current(st.variantId, prodGold, false);
             spawnBurst(st.gx, st.gy, 'pillar', '#FDE047', 1);
             spawnBurst(st.gx, st.gy, 'star4', '#38BDF8', 10);
@@ -1804,7 +1872,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             const segMidGx = gxStart + span / 2;
             const segIdx = Math.floor((gxStart - wallX0) / SEG);
             const midSegIdx = Math.floor(totalX / (SEG * 2));
-            const isClassroomWall = room.kind === 'training' || room.kind === 'exam';
+            const isClassroomWall = room.kind === 'training';
             // v3.1.1 In classrooms, shift the starry wall painting to the upper-left blank brick segment (segIdx === 0, left of Bulletin Board)
             // and keep clean stone brick directly behind the Bulletin Board & Blackboard so nothing crowds or overlaps!
             const nearBoardOrBulletin =
@@ -2128,8 +2196,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             }
           }
 
-          // Enlarged Teacher Lectern + v2.8 Raised Wooden Dais + Wall-Mounted Blackboard & Bulletin Board ONLY in classrooms!
-          if (room.kind === 'training' || room.kind === 'exam') {
+          // Enlarged Teacher Lectern + Raised Wooden Dais + Wall-Mounted Blackboard & Bulletin Board ONLY in teaching classrooms (NOT in Benchmark Exam Hall!)
+          if (room.kind === 'training') {
             const daisImg = spriteAnimator.getArchImage('prop_podium_dais') ?? spriteAnimator.getPropImage('podium_dais');
             const blackboardImg = spriteAnimator.getArchImage('prop_blackboard_ne') ?? spriteAnimator.getPropImage('blackboard_ne');
             const bulletinImg = spriteAnimator.getArchImage('prop_bulletin_ne') ?? spriteAnimator.getPropImage('bulletin_ne');

@@ -352,6 +352,7 @@ export interface AcademySave {
   ownedRelics: RelicId[];
   relicLevels: Partial<Record<RelicId, number>>;
   swiftShoesLevel: number;
+  starterIqTier?: number;
   overclockUntil: number;
   examCharmUntil: number;
   rooms: Record<RoomId, RoomProgress>;
@@ -408,6 +409,7 @@ export interface StudentAgent {
   sleptThisClass?: boolean;
   wakeFlashSec?: number;
   benchSide?: 0 | 1;
+  retakeCount?: number;
   diningPhase?: 'ordering' | 'eating';
   orderProgress?: number;
   hasWizardHat: boolean;
