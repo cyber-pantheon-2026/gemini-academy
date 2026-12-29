@@ -76,6 +76,7 @@ function resolveAssetPath(rel: string): string {
 export class SpriteAnimator {
   private studentSheets: Partial<Record<CatVariantId, LoadedStudentSheet>> = {};
   private studentActionSheets: Partial<Record<CatVariantId, HTMLImageElement>> = {};
+  private deskSeatedSheets: Partial<Record<CatVariantId, HTMLImageElement>> = {};
   private staffSheets: Partial<Record<StaffId, LoadedStudentSheet>> = {};
   private studentPortraits: Partial<Record<CatVariantId, HTMLImageElement>> = {};
   private teacherSheets: Partial<Record<FacultyId, LoadedTeacherSheet>> = {};
@@ -136,14 +137,31 @@ export class SpriteAnimator {
       };
     }
 
-    // 1b. Preload outdoor meadow & forest assets directly (guaranteed zero-lag availability)
+    // 1a2. Preload v4.0 Desk-Seated Unified Sprites (512x128, 4 frames: study, sleep, worried, happy)
+    const directDeskSeated: Partial<Record<CatVariantId, string>> = {
+      starlight: './assets/sprites/desk_seated_starlight.png',
+      carbon: './assets/sprites/desk_seated_carbon.png',
+      hydrogen: './assets/sprites/desk_seated_hydrogen.png',
+      neon: './assets/sprites/desk_seated_neon.png',
+      helium: './assets/sprites/desk_seated_helium.png',
+      argon: './assets/sprites/desk_seated_argon.png',
+    };
+    for (const [id, src] of Object.entries(directDeskSeated) as Array<[CatVariantId, string]>) {
+      const img = new Image();
+      img.src = src;
+      img.onload = () => {
+        this.deskSeatedSheets[id] = img;
+      };
+    }
+
+    // 1b. Preload v4.0 Texture-Connect Seamless Floor & Meadow Tiles (zero gridlines / diagonal striping!)
     const directTiles: Record<string, string> = {
-      meadow_grass: './assets/tiles/tile_meadow_grass.png',
+      meadow_grass: './assets/tiles/tile_meadow_grass_seamless.png',
       stone_floor: './assets/tiles/tile_stone_floor.png',
-      star_carpet: './assets/tiles/tile_star_carpet.png',
+      star_carpet: './assets/tiles/tile_star_carpet_seamless.png',
       lab_rune: './assets/tiles/tile_lab_rune.png',
-      wood_oak: './assets/tiles/tile_wood_oak.png',
-      wood_walnut: './assets/tiles/tile_wood_walnut.png',
+      wood_oak: './assets/tiles/tile_wood_oak_seamless.png',
+      wood_walnut: './assets/tiles/tile_wood_walnut_seamless.png',
       wood_mahogany: './assets/tiles/tile_wood_mahogany.png',
     };
     for (const [key, src] of Object.entries(directTiles)) {
@@ -160,6 +178,8 @@ export class SpriteAnimator {
       hedge_flower: './assets/tiles/prop_hedge_flower.png',
       dining_table: './assets/tiles/prop_dining_table.png',
       kitchen_stall: './assets/tiles/prop_kitchen_stall.png',
+      stall_back: './assets/tiles/stall_back.png',
+      stall_front_counter: './assets/tiles/stall_front_counter.png',
     };
     for (const [key, src] of Object.entries(directProps)) {
       const img = new Image();
@@ -169,19 +189,19 @@ export class SpriteAnimator {
       };
     }
 
-    // 1c. Preload v2.3-v2.5 Gothic Architecture Sprite Pack (v2.6 poses, staff, plants 2/3 & directional bookshelves load dynamically from sprites.json -> ZERO 404!)
+    // 1c. Preload v4.0 Solid Cross-Section Gothic Architecture Sprite Pack (#262834 charcoal solid top cap!)
     const directArch: Record<string, string> = {
-      wall_stone_nw: './assets/arch/wall_stone_nw.png',
-      wall_stone_ne: './assets/arch/wall_stone_ne.png',
-      wall_window_nw: './assets/arch/wall_window_nw.png',
-      wall_window_ne: './assets/arch/wall_window_ne.png',
-      wall_doorway_nw: './assets/arch/wall_doorway_nw.png',
-      wall_doorway_ne: './assets/arch/wall_doorway_ne.png',
-      wall_doorway_open_nw: './assets/arch/wall_doorway_open_nw.png',
-      wall_doorway_open_ne: './assets/arch/wall_doorway_open_ne.png',
-      wall_painting_nw: './assets/arch/wall_painting_nw.png',
-      wall_painting_ne: './assets/arch/wall_painting_ne.png',
-      prop_pillar: './assets/arch/prop_pillar.png',
+      wall_stone_nw: './assets/arch/wall_solid_stone_nw.png',
+      wall_stone_ne: './assets/arch/wall_solid_stone_ne.png',
+      wall_window_nw: './assets/arch/wall_solid_window_nw.png',
+      wall_window_ne: './assets/arch/wall_solid_window_ne.png',
+      wall_doorway_nw: './assets/arch/wall_solid_doorway_nw.png',
+      wall_doorway_ne: './assets/arch/wall_solid_doorway_ne.png',
+      wall_doorway_open_nw: './assets/arch/wall_solid_doorway_open_nw.png',
+      wall_doorway_open_ne: './assets/arch/wall_solid_doorway_open_ne.png',
+      wall_painting_nw: './assets/arch/wall_solid_painting_nw.png',
+      wall_painting_ne: './assets/arch/wall_solid_painting_ne.png',
+      prop_pillar: './assets/arch/prop_pillar_solid.png',
       prop_foyer_arch: './assets/arch/prop_foyer_arch.png',
       prop_potted_plant: './assets/arch/prop_potted_plant.png',
       prop_welcome_counter: './assets/arch/prop_welcome_counter.png',
@@ -266,13 +286,16 @@ export class SpriteAnimator {
       }
 
       if (manifest.tiles) {
+        const seamlessOverrides = new Set(['meadow_grass', 'wood_oak', 'wood_walnut', 'star_carpet']);
         for (const [key, entry] of Object.entries(manifest.tiles)) {
           if (!entry?.file) continue;
+          const shortKey = key.replace(/^tile_/, '');
+          // Preserve v4.0 seamless Texture-Connect tiles for base floor keys
+          if (seamlessOverrides.has(key) || seamlessOverrides.has(shortKey)) continue;
           const img = new Image();
           img.src = resolveAssetPath(entry.file);
           img.onload = () => {
             this.tileImages[key] = img;
-            const shortKey = key.replace(/^tile_/, '');
             if (shortKey !== key) this.tileImages[shortKey] = img;
             this.notifyTileLoaded();
           };
@@ -489,6 +512,31 @@ export class SpriteAnimator {
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  public hasDeskSeated(variantId: CatVariantId): boolean {
+    const img = this.deskSeatedSheets[variantId];
+    return Boolean(img && img.complete && img.naturalWidth > 0);
+  }
+
+  /**
+   * v4.0 Unified Desk+Chair+Seated Gemini Sprite (512x128, 4 cols: 0=study, 1=sleep, 2=worried, 3=happy).
+   * Replaces empty prop_desk.png when a student sits down -> ZERO double chairs, ZERO clipping!
+   */
+  public drawDeskSeated(
+    ctx: CanvasRenderingContext2D,
+    variantId: CatVariantId,
+    col: 0 | 1 | 2 | 3,
+    x: number,
+    y: number,
+    size = 64
+  ): boolean {
+    const img = this.deskSeatedSheets[variantId];
+    if (!img || !img.complete || img.naturalWidth <= 0) return false;
+    const fw = Math.round(img.naturalWidth / 4);
+    const fh = img.naturalHeight;
+    ctx.drawImage(img, col * fw, 0, fw, fh, x, y, size, size);
+    return true;
   }
 
   public drawFaculty(

@@ -52,4 +52,21 @@ describe('queueFifo — strict FIFO anti-line-jumping & unified seat occupancy',
     expect(countSeatHolders(students, 'pretraining')).toBe(2);
     expect(allocateFifoSeat(students, 3, 'pretraining', 4, false)).toBe(1);
   });
+
+  it('Hub Master Queue: Queue #0 monitors ALL slots (0..3) and immediately claims whichever counter frees up first', () => {
+    // Counters 0, 1, 3 are busy; Counter 2 just freed up! Queue #0 (#10) and Queue #1 (#11) wait in the single Hub queue.
+    const students: QueueCandidate[] = [
+      { id: 1, roomId: 'admissions', stage: 'training', seatIndex: 0 },
+      { id: 2, roomId: 'admissions', stage: 'training', seatIndex: 1 },
+      { id: 4, roomId: 'admissions', stage: 'training', seatIndex: 3 },
+      { id: 10, roomId: 'admissions', stage: 'queuing', seatIndex: -1 },
+      { id: 11, roomId: 'admissions', stage: 'queuing', seatIndex: -1 },
+    ];
+
+    expect(countSeatHolders(students, 'admissions')).toBe(3);
+    // Hub Queue Head (#10) immediately dispatches straight to the newly freed Counter #2!
+    expect(allocateFifoSeat(students, 10, 'admissions', 4, true)).toBe(2);
+    // Newcomer (#99) still cannot jump ahead of Hub Queue!
+    expect(allocateFifoSeat(students, 99, 'admissions', 4, false)).toBe(-1);
+  });
 });

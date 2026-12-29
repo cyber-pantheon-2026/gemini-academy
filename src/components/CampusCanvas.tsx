@@ -706,19 +706,18 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       activeSeats = 1
     ): { gx: number; gy: number; faceDir: StudentAgent['dir'] } => {
       if (room.kind === 'admissions') {
-        // v3.1.1 Tightened SW-extending queue lanes strictly inside Admissions Hall (never clips SW wall/pillar!)
-        const laneCount = Math.max(1, Math.min(activeSeats, room.seatSlots.length));
-        const lane = queueIndex % laneCount;
-        const depthIdx = Math.floor(queueIndex / laneCount);
-        const maxDepthPerLane = 4;
-        const wrapShift = Math.floor(depthIdx / maxDepthPerLane);
-        const rowInLane = depthIdx % maxDepthPerLane;
-        const counterIdx = (lane + wrapShift) % room.seatSlots.length;
-        const counter = room.seatSlots[counterIdx];
-        const maxY = room.rect.y2 - 0.45;
+        // v4.0 Single-Hub Master Queue: Queue #0 stands at central hall hub monitoring ALL 1..4 counters
+        // simultaneously and dispatches immediately to WHICHEVER counter frees up first!
+        const hubX = (room.rect.x1 + room.rect.x2) / 2 - 0.5; // 28.0 central hall axis
+        const maxDepth = 3;
+        const row = queueIndex % maxDepth;
+        const colWrap = Math.floor(queueIndex / maxDepth);
+        const sideOffset = colWrap === 0 ? 0 : colWrap % 2 === 1 ? -Math.ceil(colWrap / 2) * 1.15 : Math.ceil(colWrap / 2) * 1.15;
+        const clampedX = Math.max(room.rect.x1 + 0.8, Math.min(room.rect.x2 - 0.8, hubX + sideOffset));
+        const clampedY = Math.min(room.rect.y2 - 0.45, 21.15 + row * 0.85);
         return {
-          gx: Math.min(room.rect.x2 - 0.75, counter.gx + (wrapShift >= room.seatSlots.length ? 0.9 : 0)),
-          gy: Math.min(maxY, counter.gy + 1.45 + rowInLane * 0.85),
+          gx: clampedX,
+          gy: clampedY,
           faceDir: 'NE',
         };
       }
@@ -1530,6 +1529,37 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       // 2. UNIFIED PAINTER'S ALGORITHM + EXACT WALL-PLANE TOPOLOGICAL DEPTH-SORT QUEUE
       type Drawable = { depth: number; isoBox?: IsoBox; isWall?: boolean; wallOverlay?: boolean; draw: () => void };
       const drawables: Drawable[] = [];
+      // v4.0 Tracks students currently rendered via unified Desk+Chair+Seated Gemini sprite (hides standalone sprite -> ZERO double chairs!)
+      const seatedAtUnifiedDeskIds = new Set<number>();
+
+      // v4.0 Hades-Inspired 2D Directional Soft Shadow Vector driven smoothly by 24h Sun/Moon arc!
+      const mNow = ((minuteOfDayRef.current % 1440) + 1440) % 1440;
+      const sunNorm = Math.max(0, Math.min(1, (mNow - 360) / 720)); // 0 at 06:00 -> 0.5 at 12:00 -> 1 at 18:00
+      const sunDirX = (sunNorm - 0.5) * 2.0; // -1 (morning long west shadow) -> 0 (noon) -> +1 (evening east shadow)
+      const shadowStretch = 1.0 + Math.abs(sunDirX) * 0.75;
+      const shadowOpacity = Math.max(0.16, 0.34 - visLight.nightAlpha * 0.25);
+      const drawSoftDirectionalShadow = (
+        sx: number,
+        sy: number,
+        rx: number,
+        ry: number,
+        castScale = 1.0
+      ) => {
+        ctx.save();
+        // Directional cast shadow (Hades-style soft layered ellipse)
+        const offX = sunDirX * rx * 0.55 * castScale;
+        const offY = ry * 0.28 * castScale;
+        ctx.fillStyle = `rgba(12, 10, 32, ${(shadowOpacity * 0.62).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(sx + offX, sy + offY, rx * shadowStretch * 0.95, ry * 0.88, sunDirX * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+        // Grounded ambient-occlusion contact shadow directly underfoot
+        ctx.fillStyle = `rgba(10, 8, 28, ${(shadowOpacity * 0.92).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, rx * 0.78, ry * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
 
       // 2a. Outdoor Lush Magic Forest Trees, Hedges & Ornate Hand-Painted Street Lamps (ZERO primitive Canvas geometry!)
       const streetLampImg =
@@ -2315,55 +2345,96 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             });
           }
 
-          // Arcane Dining Hall (lounge): Upgradeable 1 -> 4 Kitchen soup stalls + Chinese AI Girl Chefs (MiniMax, Doubao, Kimi, Qwen)!
+          // v4.0 Arcane Dining Hall (lounge): True 2-Layer Kitchen Soup Stalls (stall_back -> Chef INSIDE counter -> stall_front_counter!)
           if (room.id === 'lounge') {
-            const kitchenImg = spriteAnimator.getPropImage('kitchen_stall') ?? spriteAnimator.getArchImage('prop_welcome_counter');
+            const stallBackImg = spriteAnimator.getPropImage('stall_back');
+            const stallFrontImg = spriteAnimator.getPropImage('stall_front_counter');
+            const fallbackKitchenImg = spriteAnimator.getPropImage('kitchen_stall') ?? spriteAnimator.getArchImage('prop_welcome_counter');
+            const hasTwoLayerStall = Boolean(stallBackImg && stallFrontImg);
             const stalls = DINING_STALL_SLOTS.slice(0, getDiningStallCount(s));
             for (const stl of stalls) {
               const servingNow = studentsRef.current.some(
                 (st) => st.roomId === 'lounge' && st.diningPhase === 'ordering' && Math.hypot(st.gx - stl.gx, st.gy - stl.gy) < 2.2
               );
-              if (kitchenImg) {
-                const sp = gridToIso(stl.gx, stl.gy);
+              const sp = gridToIso(stl.gx, stl.gy);
+              if (hasTwoLayerStall && stallBackImg && stallFrontImg) {
                 if (isIsoVisible(sp.x, sp.y, 130)) {
+                  // Layer 1 (Back wall, stove & awning)
                   drawables.push({
-                    depth: computePainterDepth(stl.gx, stl.gy, -1),
-                    // v3.1 True 2x1 Kitchen Stall 3D AABB Footprint -> zero clipping on NW/NE/SW/SE!
+                    depth: computePainterDepth(stl.gx, stl.gy - 0.15, -4),
                     isoBox: {
                       minX: stl.gx - 0.95,
                       maxX: stl.gx + 0.95,
-                      minY: stl.gy - 0.42,
-                      maxY: stl.gy + 0.42,
+                      minY: stl.gy - 0.45,
+                      maxY: stl.gy - 0.05,
                       minZ: 0,
                       maxZ: 1.4,
                     },
                     draw: () => {
                       const sz = 104;
-                      ctx.drawImage(kitchenImg, sp.x - sz * (96 / 192), sp.y - sz * (182 / 192), sz, sz);
+                      drawSoftDirectionalShadow(sp.x, sp.y + 4, 34, 15, 0.85);
+                      ctx.drawImage(stallBackImg, sp.x - sz * (96 / 192), sp.y - sz * (182 / 192), sz, sz);
+                    },
+                  });
+                  // Layer 2 (Chef standing genuinely INSIDE the kitchen stall, torso above counter & feet behind front counter!)
+                  const cp = gridToIso(stl.gx - 0.08, stl.gy - 0.22);
+                  drawables.push({
+                    depth: computePainterDepth(stl.gx - 0.08, stl.gy - 0.22, 2),
+                    isoBox: {
+                      minX: stl.gx - 0.28,
+                      maxX: stl.gx + 0.16,
+                      minY: stl.gy - 0.28,
+                      maxY: stl.gy - 0.02,
+                      minZ: 0,
+                      maxZ: 1.15,
+                    },
+                    draw: () => {
+                      ctx.save();
+                      ctx.translate(cp.x, cp.y - 6);
+                      spriteAnimator.drawStaff(ctx, stl.chef, 'SW', nowSec, servingNow, 40);
+                      ctx.restore();
+                    },
+                  });
+                  // Layer 3 (Front wooden counter & ramen bowls cleanly IN FRONT of the chef!)
+                  drawables.push({
+                    depth: computePainterDepth(stl.gx, stl.gy + 0.28, 10),
+                    isoBox: {
+                      minX: stl.gx - 0.95,
+                      maxX: stl.gx + 0.95,
+                      minY: stl.gy + 0.2,
+                      maxY: stl.gy + 0.45,
+                      minZ: 0,
+                      maxZ: 0.7,
+                    },
+                    draw: () => {
+                      const sz = 104;
+                      ctx.drawImage(stallFrontImg, sp.x - sz * (96 / 192), sp.y - sz * (182 / 192), sz, sz);
                     },
                   });
                 }
-              }
-              // Position Chef cleanly in front of the open serving counter with higher depth so NEVER hidden behind stall roof!
-              const cp = gridToIso(stl.gx + 0.55, stl.gy + 0.45);
-              if (isIsoVisible(cp.x, cp.y, 90)) {
+              } else if (fallbackKitchenImg && isIsoVisible(sp.x, sp.y, 130)) {
+                drawables.push({
+                  depth: computePainterDepth(stl.gx, stl.gy, -1),
+                  isoBox: {
+                    minX: stl.gx - 0.95,
+                    maxX: stl.gx + 0.95,
+                    minY: stl.gy - 0.42,
+                    maxY: stl.gy + 0.42,
+                    minZ: 0,
+                    maxZ: 1.4,
+                  },
+                  draw: () => {
+                    const sz = 104;
+                    ctx.drawImage(fallbackKitchenImg, sp.x - sz * (96 / 192), sp.y - sz * (182 / 192), sz, sz);
+                  },
+                });
+                const cp = gridToIso(stl.gx + 0.55, stl.gy + 0.45);
                 drawables.push({
                   depth: computePainterDepth(stl.gx + 0.55, stl.gy + 0.45, 3),
-                  isoBox: {
-                    minX: stl.gx + 0.35,
-                    maxX: stl.gx + 0.75,
-                    minY: stl.gy + 0.43,
-                    maxY: stl.gy + 0.75,
-                    minZ: 0,
-                    maxZ: 1.15,
-                  },
                   draw: () => {
                     ctx.save();
                     ctx.translate(cp.x, cp.y);
-                    ctx.fillStyle = 'rgba(10, 8, 28, 0.3)';
-                    ctx.beginPath();
-                    ctx.ellipse(0, 3, 11, 5.5, 0, 0, Math.PI * 2);
-                    ctx.fill();
+                    drawSoftDirectionalShadow(0, 3, 11, 5.5, 0.8);
                     spriteAnimator.drawStaff(ctx, stl.chef, 'SW', nowSec, servingNow, 44);
                     ctx.restore();
                   },
@@ -2414,12 +2485,41 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               });
             }
 
+            // v4.0 Desk-Seated Unified Chair-Swap: when a student sits at a classroom desk, replace empty prop_desk
+            // directly with the matching desk_seated_<variant> frame (0=study, 1=sleep, 2=worried, 3=happy) -> ZERO double chairs!
+            const seatedStudent =
+              room.kind === 'training'
+                ? studentsRef.current.find(
+                    (st) =>
+                      st.roomId === room.id &&
+                      st.seatIndex === i &&
+                      !st.benchId &&
+                      st.stage === 'training' &&
+                      st.path.length === 0 &&
+                      spriteAnimator.hasDeskSeated(st.variantId)
+                  )
+                : undefined;
+            if (seatedStudent) {
+              seatedAtUnifiedDeskIds.add(seatedStudent.id);
+            }
+
             drawables.push({
-              depth: computePainterDepth(slot.gx, slot.gy, 0),
+              depth: computePainterDepth(slot.gx, slot.gy, seatedStudent ? 4 : 0),
               draw: () => {
                 ctx.save();
                 ctx.translate(p.x, p.y);
-                if (propImg) {
+                drawSoftDirectionalShadow(0, 4, room.id === 'lounge' ? 24 : 17, room.id === 'lounge' ? 11 : 8, 0.75);
+                if (seatedStudent) {
+                  const poseCol: 0 | 1 | 2 | 3 = seatedStudent.isSleeping
+                    ? 1
+                    : seatedStudent.stamina < 40
+                      ? 2
+                      : seatedStudent.petBoostSec > 0
+                        ? 3
+                        : 0;
+                  const sz = 58;
+                  spriteAnimator.drawDeskSeated(ctx, seatedStudent.variantId, poseCol, -sz / 2, -sz + 14, sz);
+                } else if (propImg) {
                   if (room.propKind === 'portal') {
                     const pulse = 1 + Math.sin(nowSec * 3.5 + slot.gx) * 0.04;
                     const sz = 78 * pulse;
@@ -2680,10 +2780,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             ctx.save();
             ctx.translate(pos.x + impatientJitterX, pos.y - impatientHopY);
 
-            ctx.fillStyle = 'rgba(10, 8, 28, 0.35)';
-            ctx.beginPath();
-            ctx.ellipse(0, 3 + impatientHopY, 12, 6, 0, 0, Math.PI * 2);
-            ctx.fill();
+            const isUnifiedDeskSeated = seatedAtUnifiedDeskIds.has(st.id);
+            if (!isUnifiedDeskSeated) {
+              drawSoftDirectionalShadow(0, 3 + impatientHopY, 12, 6, 0.9);
+            }
 
             if (st.stage === 'training' || st.stage === 'examining' || st.stage === 'deploying') {
               ctx.strokeStyle = st.petBoostSec > 0 ? '#FB7299' : variant.palette[0];
@@ -2699,7 +2799,9 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               (st.stage === 'queuing' && st.waitSec === 0);
 
             const stRoomDef = ROOM_MAP[st.roomId];
-            if (st.wakeFlashSec && st.wakeFlashSec > 0) {
+            if (isUnifiedDeskSeated) {
+              // Body already drawn seamlessly inside v4.0 unified desk_seated_<variant> sprite!
+            } else if (st.wakeFlashSec && st.wakeFlashSec > 0) {
               // Col 3: Startled wake-up jump!
               spriteAnimator.drawStudentAction(ctx, st.variantId, 3, 46);
             } else if (st.isSleeping) {

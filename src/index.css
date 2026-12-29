@@ -1509,30 +1509,73 @@ body,
   }
 
   .bottom-dock {
-    bottom: 10px;
-    gap: 4px;
-    padding: 6px 8px;
+    bottom: 8px;
+    left: 6px;
+    right: 6px;
+    transform: none;
+    width: calc(100vw - 12px);
+    max-width: calc(100vw - 12px);
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 2px;
+    padding: 5px 4px;
+    box-sizing: border-box;
   }
 
   .dock-btn {
+    min-width: 0;
+    width: 100%;
     flex-direction: column;
+    justify-content: center;
     gap: 2px;
-    padding: 6px 8px;
-    font-size: 10.5px;
+    padding: 5px 2px;
+    font-size: 9.5px;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .facility-inspector {
-    top: auto;
-    bottom: 74px;
-    right: 10px;
-    left: 10px;
+    top: 104px;
+    bottom: 72px;
+    right: 8px;
+    left: 8px;
+    transform: none;
     width: auto;
-    max-height: 55dvh;
+    height: auto;
+    max-height: calc(100dvh - 180px);
+  }
+
+  .inspector-scroll-body {
+    padding: 10px 12px 16px;
+    gap: 8px;
   }
 
   .management-drawer {
+    top: 104px;
     bottom: 72px;
-    max-height: 62dvh;
+    left: 8px;
+    right: 8px;
+    transform: none;
+    width: auto;
+    height: auto;
+    max-height: calc(100dvh - 180px);
+  }
+
+  .quest-subtabs,
+  .quest-filter-row,
+  .drawer-tabs {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .quest-subtabs button,
+  .quest-filter-row button,
+  .drawer-tabs button {
+    white-space: nowrap;
+    font-size: 11px;
+    padding: 6px 8px;
   }
 }
 

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "3.0",
+  "schemaVersion": "4.0",
   "directions": [
     "S",
     "SW",
@@ -61,6 +61,34 @@
         "neon": "sprites/student_neon_poses.png",
         "helium": "sprites/student_helium_poses.png",
         "argon": "sprites/student_argon_poses.png"
+      }
+    },
+    "deskSeated": {
+      "frameW": 128,
+      "frameH": 128,
+      "cols": 4,
+      "rows": 1,
+      "sheetW": 512,
+      "sheetH": 128,
+      "anchorX": 64,
+      "anchorY": 124,
+      "frames": [
+        "study",
+        "sleep",
+        "worried",
+        "happy"
+      ],
+      "footprintGrid": [
+        1,
+        1
+      ],
+      "variants": {
+        "starlight": "sprites/desk_seated_starlight.png",
+        "carbon": "sprites/desk_seated_carbon.png",
+        "hydrogen": "sprites/desk_seated_hydrogen.png",
+        "neon": "sprites/desk_seated_neon.png",
+        "helium": "sprites/desk_seated_helium.png",
+        "argon": "sprites/desk_seated_argon.png"
       }
     }
   },
@@ -133,23 +161,55 @@
       "file": "tiles/tile_wood_mahogany.png",
       "w": 256,
       "h": 128
+    },
+    "meadow_grass_seamless": {
+      "file": "tiles/tile_meadow_grass_seamless.png",
+      "w": 256,
+      "h": 128
+    },
+    "wood_oak_seamless": {
+      "file": "tiles/tile_wood_oak_seamless.png",
+      "w": 256,
+      "h": 128
+    },
+    "wood_walnut_seamless": {
+      "file": "tiles/tile_wood_walnut_seamless.png",
+      "w": 256,
+      "h": 128
+    },
+    "star_carpet_seamless": {
+      "file": "tiles/tile_star_carpet_seamless.png",
+      "w": 256,
+      "h": 128
     }
   },
   "props": {
     "desk": {
       "file": "tiles/prop_desk.png",
       "w": 128,
-      "h": 128
+      "h": 128,
+      "footprintGrid": [
+        1,
+        1
+      ]
     },
     "golem_bench": {
       "file": "tiles/prop_golem_bench.png",
       "w": 128,
-      "h": 128
+      "h": 128,
+      "footprintGrid": [
+        1,
+        1
+      ]
     },
     "cauldron": {
       "file": "tiles/prop_cauldron.png",
       "w": 128,
-      "h": 128
+      "h": 128,
+      "footprintGrid": [
+        1,
+        1
+      ]
     },
     "exam_podium": {
       "file": "tiles/prop_exam_podium.png",
@@ -158,32 +218,56 @@
       "anchorX": 80,
       "anchorY": 152,
       "frontCrestFacing": "SW",
-      "readingSlopeFacing": "NE"
+      "readingSlopeFacing": "NE",
+      "footprintGrid": [
+        1,
+        1
+      ]
     },
     "dorm_bed": {
       "file": "tiles/prop_dorm_bed.png",
       "w": 128,
-      "h": 128
+      "h": 128,
+      "footprintGrid": [
+        1,
+        2
+      ]
     },
     "prod_portal": {
       "file": "tiles/prop_prod_portal.png",
       "w": 256,
-      "h": 256
+      "h": 256,
+      "footprintGrid": [
+        2,
+        2
+      ]
     },
     "fountain": {
       "file": "tiles/prop_fountain.png",
       "w": 256,
-      "h": 256
+      "h": 256,
+      "footprintGrid": [
+        2,
+        2
+      ]
     },
     "crystal_obelisk": {
       "file": "tiles/prop_crystal_obelisk.png",
       "w": 128,
-      "h": 256
+      "h": 256,
+      "footprintGrid": [
+        1,
+        1
+      ]
     },
     "bookshelf": {
       "file": "tiles/prop_bookshelf.png",
       "w": 128,
-      "h": 128
+      "h": 128,
+      "footprintGrid": [
+        1,
+        1
+      ]
     },
     "magic_tree_1": {
       "file": "tiles/prop_magic_tree_1.png",
@@ -205,14 +289,22 @@
       "w": 128,
       "h": 128,
       "anchorX": 64,
-      "anchorY": 120
+      "anchorY": 120,
+      "footprintGrid": [
+        2,
+        1
+      ]
     },
     "kitchen_stall": {
       "file": "tiles/prop_kitchen_stall.png",
       "w": 192,
       "h": 192,
       "anchorX": 96,
-      "anchorY": 182
+      "anchorY": 182,
+      "footprintGrid": [
+        2,
+        2
+      ]
     },
     "bookshelf_ne": {
       "file": "tiles/prop_bookshelf_ne.png",
@@ -221,7 +313,11 @@
       "anchorX": 80,
       "anchorY": 184,
       "wall": "NE",
-      "facing": "SW"
+      "facing": "SW",
+      "footprintGrid": [
+        1,
+        1
+      ]
     },
     "bookshelf_nw": {
       "file": "tiles/prop_bookshelf_nw.png",
@@ -230,35 +326,79 @@
       "anchorX": 80,
       "anchorY": 184,
       "wall": "NW",
-      "facing": "SE"
+      "facing": "SE",
+      "footprintGrid": [
+        1,
+        1
+      ]
     },
     "potted_plant_2": {
       "file": "tiles/prop_potted_plant_2.png",
       "w": 128,
       "h": 160,
       "anchorX": 64,
-      "anchorY": 152
+      "anchorY": 152,
+      "footprintGrid": [
+        1,
+        1
+      ]
     },
     "potted_plant_3": {
       "file": "tiles/prop_potted_plant_3.png",
       "w": 128,
       "h": 128,
       "anchorX": 64,
-      "anchorY": 120
+      "anchorY": 120,
+      "footprintGrid": [
+        1,
+        1
+      ]
     },
     "golden_statue": {
       "file": "tiles/prop_golden_statue.png",
       "w": 160,
       "h": 224,
       "anchorX": 80,
-      "anchorY": 212
+      "anchorY": 212,
+      "footprintGrid": [
+        1,
+        1
+      ]
     },
     "plaza_bench": {
       "file": "tiles/prop_plaza_bench.png",
       "w": 128,
       "h": 128,
       "anchorX": 64,
-      "anchorY": 118
+      "anchorY": 118,
+      "footprintGrid": [
+        1,
+        1
+      ]
+    },
+    "stall_back": {
+      "file": "tiles/stall_back.png",
+      "w": 192,
+      "h": 192,
+      "anchorX": 96,
+      "anchorY": 182,
+      "layer": "back",
+      "footprintGrid": [
+        2,
+        2
+      ]
+    },
+    "stall_front_counter": {
+      "file": "tiles/stall_front_counter.png",
+      "w": 192,
+      "h": 192,
+      "anchorX": 96,
+      "anchorY": 182,
+      "layer": "front",
+      "footprintGrid": [
+        2,
+        2
+      ]
     }
   },
   "arch": {
@@ -408,6 +548,18 @@
         "h": 176,
         "anchorX": 48,
         "anchorY": 168
+      },
+      "pillar_solid": {
+        "file": "arch/prop_pillar_solid.png",
+        "w": 128,
+        "h": 256,
+        "anchorX": 64,
+        "anchorY": 244,
+        "capColor": "#262834",
+        "footprintGrid": [
+          1,
+          1
+        ]
       }
     },
     "doors": {
@@ -434,6 +586,49 @@
         "slope": 0.5,
         "trueTransparentPassage": true,
         "mirrorForNW": true
+      }
+    },
+    "solidWalls": {
+      "capThicknessPx": 14,
+      "capColor": "#262834",
+      "coreColor": "#161822",
+      "bevelColor": "#666476",
+      "walls": {
+        "stone": {
+          "nw": "arch/wall_solid_stone_nw.png",
+          "ne": "arch/wall_solid_stone_ne.png",
+          "w": 256,
+          "h": 256,
+          "wallFaceHeight": 128
+        },
+        "window": {
+          "nw": "arch/wall_solid_window_nw.png",
+          "ne": "arch/wall_solid_window_ne.png",
+          "w": 256,
+          "h": 256,
+          "wallFaceHeight": 128
+        },
+        "doorway": {
+          "nw": "arch/wall_solid_doorway_nw.png",
+          "ne": "arch/wall_solid_doorway_ne.png",
+          "w": 256,
+          "h": 256,
+          "wallFaceHeight": 128
+        },
+        "doorway_open": {
+          "nw": "arch/wall_solid_doorway_open_nw.png",
+          "ne": "arch/wall_solid_doorway_open_ne.png",
+          "w": 256,
+          "h": 256,
+          "wallFaceHeight": 128
+        },
+        "painting": {
+          "nw": "arch/wall_solid_painting_nw.png",
+          "ne": "arch/wall_solid_painting_ne.png",
+          "w": 256,
+          "h": 256,
+          "wallFaceHeight": 128
+        }
       }
     }
   },
