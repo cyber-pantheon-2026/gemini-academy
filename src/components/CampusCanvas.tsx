@@ -11,7 +11,6 @@ import {
 } from '../data/academyData';
 import {
   CROSSROADS_PLAZAS,
-  SOLID_WALL_CELLS,
   findGridPath,
   isDoorwayTile,
   isDoubleDoorRoom,
@@ -829,10 +828,26 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           let tileKey: string | undefined = 'meadow_grass';
 
           if (isSolidWall) {
-            // Solid dark stone foundation under 1-tile masonry walls (ZERO wood floor peeking!)
-            fill = '#141520';
-            stroke = 'rgba(130, 126, 146, 0.14)';
-            tileKey = undefined;
+            // v4.2 3x Subgrid: solid walls occupy only a sleek 1/3-tile sub-strip, so the surrounding 2/3-tile ground
+            // shows continuous interior wood (on shared dividers) or corridor star carpet / grass (on exterior walls) — ZERO bulky 1-tile black slabs!
+            const leftRoom = ROOMS.find(
+              (r) => gx - 1 >= r.rect.x1 && gx - 1 <= r.rect.x2 && gy >= r.rect.y1 && gy <= r.rect.y2
+            );
+            const rightRoom = ROOMS.find(
+              (r) => gx + 1 >= r.rect.x1 && gx + 1 <= r.rect.x2 && gy >= r.rect.y1 && gy <= r.rect.y2
+            );
+            if (leftRoom && rightRoom) {
+              const woodKey = getRoomWoodTileKey(leftRoom.id);
+              fill = leftRoom.floorA;
+              tileKey = spriteAnimator.getTileImage(woodKey) ? woodKey : 'stone_floor';
+            } else if (isInsideCastleFootprint) {
+              fill = '#581C87';
+              stroke = 'rgba(253,224,71,0.14)';
+              tileKey = 'star_carpet';
+            } else {
+              fill = (gx + gy) % 2 === 0 ? skyNow.lawnA : skyNow.lawnB;
+              tileKey = 'meadow_grass';
+            }
           } else if (isDoorway) {
             fill = '#6B5E52';
             stroke = 'rgba(253,224,71,0.12)';
@@ -1772,62 +1787,12 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         }
       }
 
-      // 2b-0. v4.1 TRUE 1-TILE SOLID WALL CAPS (tile_wall_cap_solid.png lifted -42px on EVERY 1-tile solid wall cell + arched doorway lintels!)
-      {
-        const wallCapImg = spriteAnimator.getTileImage('wall_cap_solid');
-        const WALL_CAP_LIFT = -42;
-        const capCells: Array<{ gx: number; gy: number }> = [...SOLID_WALL_CELLS];
-        // Also cap non-admissions arched doorways so the 1-tile masonry roof lintel runs 100% seamlessly over every door!
-        for (const r of ROOMS) {
-          if (r.kind === 'admissions') continue;
-          capCells.push({ gx: r.door.gx, gy: r.door.gy });
-          if (isDoubleDoorRoom(r.id)) {
-            capCells.push({ gx: r.door.gx + 1, gy: r.door.gy });
-          }
-        }
-        for (const wc of capCells) {
-          const c = gridToIso(wc.gx, wc.gy);
-          if (!isIsoVisible(c.x, c.y + WALL_CAP_LIFT, 80)) continue;
-          drawables.push({
-            depth: computePainterDepth(wc.gx, wc.gy, -12),
-            isWall: true,
-            isoBox: {
-              minX: wc.gx - 0.5,
-              maxX: wc.gx + 0.5,
-              minY: wc.gy - 0.5,
-              maxY: wc.gy + 0.5,
-            },
-            draw: () => {
-              if (wallCapImg) {
-                ctx.drawImage(
-                  wallCapImg,
-                  c.x - TILE_W / 2 - 0.5,
-                  c.y - TILE_H / 2 + WALL_CAP_LIFT - 0.5,
-                  TILE_W + 1,
-                  TILE_H + 1
-                );
-              } else {
-                ctx.beginPath();
-                ctx.moveTo(c.x, c.y - TILE_H / 2 + WALL_CAP_LIFT);
-                ctx.lineTo(c.x + TILE_W / 2, c.y + WALL_CAP_LIFT);
-                ctx.lineTo(c.x, c.y + TILE_H / 2 + WALL_CAP_LIFT);
-                ctx.lineTo(c.x - TILE_W / 2, c.y + WALL_CAP_LIFT);
-                ctx.closePath();
-                ctx.fillStyle = '#181A24';
-                ctx.fill();
-              }
-            },
-          });
-        }
-      }
-
-      // Deduplicated corner pillars across shared 1-tile solid wall corners
+      // Deduplicated corner pillars across shared 1/3-tile subgrid wall corners (v4.2 3x Subgrid!)
       const placedCornerPillars = new Set<string>();
       const hasRoomInteriorAt = (tx: number, ty: number) =>
         ROOMS.some((r) => tx >= r.rect.x1 && tx <= r.rect.x2 && ty >= r.rect.y1 && ty <= r.rect.y2);
 
-      // 2b. Gothic Sprite-Textured Walls, Stained Glass Windows, Doorways, Pillars & Dynamic Room Props
-      // Renders BOTH unlocked wings AND dimmed unlit locked wings (real unlit castle architecture, zero black boxes!)
+      // 2b. v4.2 3x Subgrid Solid Masonry Walls (exact 1/3-tile thickness = 9.33px cap height -> 100% 1:1 lock with prop_pillar_solid!)
       for (const room of ROOMS) {
         const wingUnlocked = s.unlockedWings.includes(room.wingId);
         const prog = s.rooms[room.id];
@@ -1916,13 +1881,83 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         };
 
-        // v4.1 True 1-Tile Solid Wall Brick Faces (S = 3 * 28 = 84px, wallFaceH = 42px -> flush with -42px 1-tile caps & 128x276 pillars!)
+        // v4.2 3x High-Density Subgrid Solid Walls (W = 1/3 tile = 1 subgrid cell -> 9.33px cap height matching prop_pillar_solid 9.19px 1:1!)
         const SEG = 3;
         const S = SEG * (TILE_W / 2); // 84px
+        const W = 1 / 3; // Exact 1/3-tile architectural wall thickness
+        const WALL_CAP_LIFT = -42;
         const wallY0 = room.rect.y1 - 0.5;
         const wallX0 = room.rect.x1 - 0.5;
         const totalX = room.rect.x2 - room.rect.x1 + 1;
         const totalY = room.rect.y2 - room.rect.y1 + 1;
+        const hasEastNeighbor = hasRoomInteriorAt(room.rect.x2 + 2, Math.floor((room.rect.y1 + room.rect.y2) / 2));
+        const hasSouthNeighbor = hasRoomInteriorAt(Math.floor((room.rect.x1 + room.rect.x2) / 2), room.rect.y2 + 2);
+        const frontWallY = room.rect.y2 + 0.5 + W;
+        const eastWallX = hasEastNeighbor ? room.rect.x2 + 1.5 : room.rect.x2 + 0.5 + W;
+        const neSpanEnd = eastWallX;
+        const nwSpanEnd = frontWallY;
+
+        // Sleek 1/3-tile solid charcoal cutaway roof cap directly above each wall brick face!
+        const pushSubgridCapNE = (gxA: number, gxB: number, faceY: number, depthBias: number) => {
+          if (gxB <= gxA + 0.02) return;
+          const mid = gridToIso((gxA + gxB) / 2, faceY - W / 2);
+          if (!isIsoVisible(mid.x, mid.y + WALL_CAP_LIFT, 240)) return;
+          const a0 = gridToIso(gxA, faceY - W);
+          const b0 = gridToIso(gxB, faceY - W);
+          const b1 = gridToIso(gxB, faceY);
+          const a1 = gridToIso(gxA, faceY);
+          drawables.push({
+            depth: computePainterDepth((gxA + gxB) / 2, faceY, depthBias),
+            isWall: true,
+            isoBox: { minX: gxA, maxX: gxB, minY: faceY - W, maxY: faceY },
+            draw: () => {
+              ctx.save();
+              ctx.globalAlpha = !isActive ? 0.72 : 1;
+              ctx.beginPath();
+              ctx.moveTo(a0.x, a0.y + WALL_CAP_LIFT);
+              ctx.lineTo(b0.x, b0.y + WALL_CAP_LIFT);
+              ctx.lineTo(b1.x, b1.y + WALL_CAP_LIFT);
+              ctx.lineTo(a1.x, a1.y + WALL_CAP_LIFT);
+              ctx.closePath();
+              ctx.fillStyle = '#181A24';
+              ctx.fill();
+              ctx.strokeStyle = '#7C788E';
+              ctx.lineWidth = 1.0;
+              ctx.stroke();
+              ctx.restore();
+            },
+          });
+        };
+        const pushSubgridCapNW = (faceX: number, gyA: number, gyB: number, depthBias: number) => {
+          if (gyB <= gyA + 0.02) return;
+          const mid = gridToIso(faceX - W / 2, (gyA + gyB) / 2);
+          if (!isIsoVisible(mid.x, mid.y + WALL_CAP_LIFT, 240)) return;
+          const a0 = gridToIso(faceX - W, gyA);
+          const b0 = gridToIso(faceX - W, gyB);
+          const b1 = gridToIso(faceX, gyB);
+          const a1 = gridToIso(faceX, gyA);
+          drawables.push({
+            depth: computePainterDepth(faceX, (gyA + gyB) / 2, depthBias),
+            isWall: true,
+            isoBox: { minX: faceX - W, maxX: faceX, minY: gyA, maxY: gyB },
+            draw: () => {
+              ctx.save();
+              ctx.globalAlpha = !isActive ? 0.72 : 1;
+              ctx.beginPath();
+              ctx.moveTo(a0.x, a0.y + WALL_CAP_LIFT);
+              ctx.lineTo(b0.x, b0.y + WALL_CAP_LIFT);
+              ctx.lineTo(b1.x, b1.y + WALL_CAP_LIFT);
+              ctx.lineTo(a1.x, a1.y + WALL_CAP_LIFT);
+              ctx.closePath();
+              ctx.fillStyle = '#181A24';
+              ctx.fill();
+              ctx.strokeStyle = '#7C788E';
+              ctx.lineWidth = 1.0;
+              ctx.stroke();
+              ctx.restore();
+            },
+          });
+        };
 
         const subtractIntervals = (
           a: number,
@@ -1945,7 +1980,22 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           return runs;
         };
 
-        // NE back wall (facing SW along y = wallY0, which is the front brick face of the 1-tile north wall row y1 - 1!)
+        // Cast 1/3-tile solid caps on all active walls (continuous over arched doors; open ONLY at Admissions grand 3-tile archway!)
+        pushSubgridCapNE(wallX0 - W, neSpanEnd, wallY0, -14);
+        pushSubgridCapNW(wallX0, wallY0 - W, nwSpanEnd, -14);
+        if (!hasSouthNeighbor) {
+          if (room.kind === 'admissions') {
+            pushSubgridCapNE(wallX0 - W, room.door.gx - 1.5, frontWallY, 8);
+            pushSubgridCapNE(room.door.gx + 1.5, neSpanEnd, frontWallY, 8);
+          } else {
+            pushSubgridCapNE(wallX0 - W, neSpanEnd, frontWallY, 8);
+          }
+        }
+        if (!hasEastNeighbor) {
+          pushSubgridCapNW(eastWallX, wallY0 - W, nwSpanEnd, 8);
+        }
+
+        // NE back wall (facing SW along y = wallY0)
         const hasNorthDoor = room.door.gy === room.rect.y1 - 1;
         const northDoorFrameStart = isDoubleDoor ? room.door.gx - 2.5 : room.door.gx - 1.5;
         const northDoorFrameEnd = northDoorFrameStart + (isDoubleDoor ? 6 : 3);
@@ -1955,7 +2005,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         if (hasNorthDoor) {
           pushSplitNEDoorway(northDoorFrameStart, wallY0, false);
         }
-        for (const [runA, runB] of subtractIntervals(wallX0, wallX0 + totalX, neBackCuts)) {
+        for (const [runA, runB] of subtractIntervals(wallX0, neSpanEnd, neBackCuts)) {
           for (let gxStart = runA; gxStart < runB - 0.01; gxStart += SEG) {
             const span = Math.min(SEG, runB - gxStart);
             const pStart = gridToIso(gxStart, wallY0);
@@ -2003,9 +2053,9 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
-        // NW back wall (facing SE along x = wallX0, which is the front brick face of the 1-tile west wall col x1 - 1!)
-        for (let gyStart = wallY0; gyStart < wallY0 + totalY - 0.01; gyStart += SEG) {
-          const span = Math.min(SEG, wallY0 + totalY - gyStart);
+        // NW back wall (facing SE along x = wallX0)
+        for (let gyStart = wallY0; gyStart < nwSpanEnd - 0.01; gyStart += SEG) {
+          const span = Math.min(SEG, nwSpanEnd - gyStart);
           const pTop = gridToIso(wallX0, gyStart);
           if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
 
@@ -2047,10 +2097,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
-        // v4.1 Front Corridor Wall (SW face of the 1-tile south wall row y2 + 1, drawn at y = y2 + 1.5!)
-        // Skipped ONLY if another room interior immediately adjoins at y2 + 2 (zero duplicate shared walls!).
-        if (!hasRoomInteriorAt(Math.floor((room.rect.x1 + room.rect.x2) / 2), room.rect.y2 + 2)) {
-          const frontWallY = room.rect.y2 + 1.5;
+        // v4.2 Front Corridor Wall (SW face at y = y2 + 0.5 + 1/3)
+        if (!hasSouthNeighbor) {
           const hasSouthDoor = room.door.gy === room.rect.y2 + 1;
           const isAdmissionsOpenEntry = room.kind === 'admissions';
           const southDoorFrameStart = isAdmissionsOpenEntry
@@ -2067,7 +2115,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           if (hasSouthDoor && !isAdmissionsOpenEntry) {
             pushSplitNEDoorway(southDoorFrameStart, frontWallY, true);
           }
-          for (const [runA, runB] of subtractIntervals(wallX0 - 1, wallX0 + totalX + 1, frontCuts)) {
+          for (const [runA, runB] of subtractIntervals(wallX0 - W, neSpanEnd, frontCuts)) {
             for (let gxStart = runA; gxStart < runB - 0.01; gxStart += SEG) {
               const span = Math.min(SEG, runB - gxStart);
               const pStart = gridToIso(gxStart, frontWallY);
@@ -2097,12 +2145,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
-        // v4.1 SE/East Exterior Wall (SE face of the 1-tile east wall col x2 + 1, drawn at x = x2 + 1.5!)
-        // Skipped if another room interior immediately adjoins at x2 + 2 (that room's NW wall already renders this shared 1-tile divider!).
-        if (!hasRoomInteriorAt(room.rect.x2 + 2, Math.floor((room.rect.y1 + room.rect.y2) / 2))) {
-          const eastWallX = room.rect.x2 + 1.5;
-          for (let gyStart = wallY0 - 1; gyStart < wallY0 + totalY + 1 - 0.01; gyStart += SEG) {
-            const span = Math.min(SEG, wallY0 + totalY + 1 - gyStart);
+        // v4.2 SE/East Exterior Wall (SE face at x = x2 + 0.5 + 1/3; skipped if shared with east neighbor!)
+        if (!hasEastNeighbor) {
+          for (let gyStart = wallY0 - W; gyStart < nwSpanEnd - 0.01; gyStart += SEG) {
+            const span = Math.min(SEG, nwSpanEnd - gyStart);
             const pTop = gridToIso(eastWallX, gyStart);
             if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
 
@@ -2142,30 +2188,30 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
-        // v4.1 Height-Aligned Solid Corner Pillars (128x276, capTopY=116..144 -> 100% flush with -42px 1-tile wall caps & floor baseboard!)
+        // v4.2 1:1 Subgrid Corner Pillars (1/3 x 1/3 subgrid corner center -> cap width 18.38px === wall cap width 18.67px!)
         if (pillarImg) {
           const corners: Array<[number, number]> = [
-            [room.rect.x1 - 1, room.rect.y1 - 1],
-            [room.rect.x2 + 1, room.rect.y1 - 1],
-            [room.rect.x1 - 1, room.rect.y2 + 1],
-            [room.rect.x2 + 1, room.rect.y2 + 1],
+            [wallX0 - W / 2, wallY0 - W / 2],
+            [eastWallX - W / 2, wallY0 - W / 2],
+            [wallX0 - W / 2, frontWallY - W / 2],
+            [eastWallX - W / 2, frontWallY - W / 2],
             ...(room.kind === 'admissions'
               ? ([
-                  [room.door.gx - 2, room.door.gy],
-                  [room.door.gx + 2, room.door.gy],
+                  [room.door.gx - 1.5 - W / 2, frontWallY - W / 2],
+                  [room.door.gx + 1.5 + W / 2, frontWallY - W / 2],
                 ] as Array<[number, number]>)
               : []),
           ];
           for (const [cgx, cgy] of corners) {
-            const cKey = `${cgx},${cgy}`;
+            const cKey = `${Math.round(cgx * 6)},${Math.round(cgy * 6)}`;
             if (placedCornerPillars.has(cKey)) continue;
             placedCornerPillars.add(cKey);
             const cp = gridToIso(cgx, cgy);
             if (!isIsoVisible(cp.x, cp.y, 110)) continue;
             drawables.push({
-              depth: computePainterDepth(cgx, cgy, -8),
+              depth: computePainterDepth(cgx, cgy, 10),
               isWall: true,
-              isoBox: { minX: cgx - 0.5, maxX: cgx + 0.5, minY: cgy - 0.5, maxY: cgy + 0.5 },
+              isoBox: { minX: cgx - W / 2, maxX: cgx + W / 2, minY: cgy - W / 2, maxY: cgy + W / 2 },
               draw: () => {
                 const pw = 42;
                 const ph = 90.6;
