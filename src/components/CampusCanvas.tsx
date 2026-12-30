@@ -2253,11 +2253,16 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             const cp = gridToIso(cgx, cgy);
             if (!isIsoVisible(cp.x, cp.y, 110)) continue;
             drawables.push({
-              depth: computePainterDepth(cgx, cgy, isJamb ? 16 : 10),
+              depth: computePainterDepth(cgx, cgy, 18),
               isWall: true,
-              isoBox: isJamb
-                ? { minX: cgx - W / 2, maxX: cgx + W / 2, minY: frontWallY + 0.08, maxY: frontWallY + 0.14 }
-                : { minX: cgx - W / 2, maxX: cgx + W / 2, minY: cgy - W / 2, maxY: cgy + W / 2 },
+              // Strict topological guarantee: minX > nwWall (wallX) & minY > neWall (wallY) -> pillar ALWAYS draws in front of
+              // ANY adjacent 3-tile brick wall & cap (even at left/top segment start!), while staying strictly behind front corridor students!
+              isoBox: {
+                minX: cgx + W / 2 + 0.02,
+                maxX: cgx + W / 2 + 0.06,
+                minY: cgy + W / 2 + 0.02,
+                maxY: cgy + W / 2 + 0.06,
+              },
               draw: () => {
                 const pw = 42;
                 const ph = 90.6;
@@ -2865,11 +2870,19 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               [px2, hy2],
             ];
             for (const [pgx, pgy] of eightPillars) {
-              const pt = gridToIso(pgx - W / 2, pgy - W / 2);
+              const cxP = pgx - W / 2;
+              const cyP = pgy - W / 2;
+              const pt = gridToIso(cxP, cyP);
               if (!isIsoVisible(pt.x, pt.y, 100)) continue;
               drawables.push({
-                depth: computePainterDepth(pgx, pgy, 10),
+                depth: computePainterDepth(cxP, cyP, 18),
                 isWall: true,
+                isoBox: {
+                  minX: cxP + W / 2 + 0.02,
+                  maxX: cxP + W / 2 + 0.06,
+                  minY: cyP + W / 2 + 0.02,
+                  maxY: cyP + W / 2 + 0.06,
+                },
                 draw: () => {
                   const pw = 42;
                   const ph = 90.6;
