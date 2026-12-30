@@ -119,3 +119,29 @@ describe('v3.1 Full 3D (X, Y, Z) Isometric AABB Topological Sort', () => {
     expect(elapsedMs).toBeLessThan(5);
   });
 });
+
+  it('strictly sorts interior bookshelves & cabinets IN FRONT of NW and NE back walls (zero wall clipping)', () => {
+    const wallX0 = 35.5;
+    const wallY0 = 17.5;
+    const items = [
+      { id: 'nw_wall', depth: 5600, isWall: true, isoBox: { minX: wallX0, maxX: wallX0, minY: 17.5, maxY: 20.5 } },
+      { id: 'ne_wall', depth: 5500, isWall: true, isoBox: { minX: 35.5, maxX: 38.5, minY: wallY0, maxY: wallY0 } },
+      {
+        id: 'shelf_nw',
+        depth: 5540,
+        isoBox: { minX: 35.98, maxX: 36.62, minY: 19.58, maxY: 20.22, minZ: 0, maxZ: 1.4 },
+      },
+      {
+        id: 'shelf_ne',
+        depth: 5520,
+        isoBox: { minX: 36.8, maxX: 37.44, minY: 17.98, maxY: 18.62, minZ: 0, maxZ: 1.4 },
+      },
+    ];
+    const sorted = sortIsometricDrawables(items);
+    expect(sorted.findIndex((x) => x.id === 'nw_wall')).toBeLessThan(
+      sorted.findIndex((x) => x.id === 'shelf_nw')
+    );
+    expect(sorted.findIndex((x) => x.id === 'ne_wall')).toBeLessThan(
+      sorted.findIndex((x) => x.id === 'shelf_ne')
+    );
+  });

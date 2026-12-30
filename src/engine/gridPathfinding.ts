@@ -16,10 +16,10 @@ export function isDoubleDoorRoom(roomId: string): boolean {
 }
 
 export const CROSSROADS_PLAZAS = [
-  { cx: 21.5, cy: 28, r: 1.6 },
-  { cx: 48.5, cy: 28, r: 1.6 },
-  { cx: 48.5, cy: 16, r: 1.6 },
-  { cx: 48.5, cy: 40, r: 1.6 },
+  { cx: 21.5, cy: 26.5, r: 2.6 },
+  { cx: 47.5, cy: 26.5, r: 2.6 },
+  { cx: 47.5, cy: 15.5, r: 2.6 },
+  { cx: 47.5, cy: 37.5, r: 2.6 },
 ];
 
 export function isInsideCrossroadsPlaza(gx: number, gy: number): boolean {
@@ -85,47 +85,56 @@ function buildDoorwayAndWallGrids(): {
       for (let gx = xMin; gx <= xMax; gx++) {
         const onPerimeter = gx === xMin || gx === xMax || gy === yMin || gy === yMax;
         if (!onPerimeter) continue;
-        if (interiorGrid[gy][gx] || doorwayGrid[gy][gx]) continue;
+        if (interiorGrid[gy][gx] || doorwayGrid[gy][gx] || isInsideCrossroadsPlaza(gx, gy)) continue;
         solidWallGrid[gy][gx] = true;
       }
     }
   }
 
-  // 3. Corridors, Grand Boulevard, Vertical Avenues & Grand Entrance Foyer
-  // Grand East-West Boulevard (gx = 0..72, gy = 27..29)
-  for (let gx = 0; gx <= 72; gx++) {
-    for (let gy = 27; gy <= 29; gy++) {
+  // 3. Corridors, Grand Boulevard, Vertical Avenues & Grand Entrance Foyer (v4.2.1 Tight 2-Tile Corridors!)
+  // Grand East-West Boulevard (gx = 0..71, gy = 26..27)
+  for (let gx = 0; gx <= 71; gx++) {
+    for (let gy = 26; gy <= 27; gy++) {
       walkableGrid[gy][gx] = true;
     }
   }
 
-  // North Corridor (gx = 21..72, gy = 15..17)
-  for (let gx = 21; gx <= 72; gx++) {
-    for (let gy = 15; gy <= 17; gy++) {
+  // North Corridor (gx = 21..71, gy = 15..16)
+  for (let gx = 21; gx <= 71; gx++) {
+    for (let gy = 15; gy <= 16; gy++) {
       walkableGrid[gy][gx] = true;
     }
   }
 
-  // South Corridor (gx = 21..72, gy = 39..41)
-  for (let gx = 21; gx <= 72; gx++) {
-    for (let gy = 39; gy <= 41; gy++) {
+  // South Corridor (gx = 21..71, gy = 37..38)
+  for (let gx = 21; gx <= 71; gx++) {
+    for (let gy = 37; gy <= 38; gy++) {
       walkableGrid[gy][gx] = true;
     }
   }
 
-  // Grand Entrance Foyer open floor (gx = 14..20, gy = 23..33)
-  for (let gy = 23; gy <= 33; gy++) {
+  // Grand Entrance Foyer open floor (gx = 14..20, gy = 22..31)
+  for (let gy = 22; gy <= 31; gy++) {
     for (let gx = 14; gx <= 20; gx++) {
       walkableGrid[gy][gx] = true;
     }
   }
 
-  // Vertical Avenues connecting all wings (gx = 21..22, gx = 48..49, gy = 3..53)
-  for (let gy = 3; gy <= 53; gy++) {
+  // Vertical Avenues connecting all wings (gx = 21..22, gx = 47..48, gy = 3..50)
+  for (let gy = 3; gy <= 50; gy++) {
     walkableGrid[gy][21] = true;
     walkableGrid[gy][22] = true;
+    walkableGrid[gy][47] = true;
     walkableGrid[gy][48] = true;
-    walkableGrid[gy][49] = true;
+  }
+
+  // Carved Square Crossroads Mini-Plazas (always open walkable star-carpet plazas!)
+  for (let gy = 0; gy < GRID_H; gy++) {
+    for (let gx = 0; gx < GRID_W; gx++) {
+      if (isInsideCrossroadsPlaza(gx, gy)) {
+        walkableGrid[gy][gx] = true;
+      }
+    }
   }
 
   // 4. Enforce 1-tile solid walls as strictly UNWALKABLE and doorways as WALKABLE

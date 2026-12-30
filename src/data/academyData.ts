@@ -21,14 +21,14 @@ import type {
   WingId,
 } from '../types';
 
-// 5x Larger Grand Medieval Magic Academy City — v4.1 True 1-Tile Solid Wall Grid (76 x 58)
-export const GRID_W = 76;
-export const GRID_H = 58;
+// 5x Larger Grand Medieval Magic Academy City — v4.2.1 Tight 2-Tile Corridors + 1/3-Tile Subgrid Solid Walls (74 x 54)
+export const GRID_W = 74;
+export const GRID_H = 54;
 
 export const CAMPUS_WINGS: WingDef[] = [
   {
     id: 'core',
-    rect: { x1: 23, y1: 18, x2: 47, y2: 38 },
+    rect: { x1: 23, y1: 17, x2: 47, y2: 36 },
     unlockCostGold: 0,
     reqReputation: 0,
     accent: '#A78BFA',
@@ -42,7 +42,7 @@ export const CAMPUS_WINGS: WingDef[] = [
   },
   {
     id: 'east_rd',
-    rect: { x1: 50, y1: 18, x2: 72, y2: 38 },
+    rect: { x1: 49, y1: 17, x2: 71, y2: 36 },
     unlockCostGold: 12_000,
     reqReputation: 6,
     accent: '#22D3EE',
@@ -70,7 +70,7 @@ export const CAMPUS_WINGS: WingDef[] = [
   },
   {
     id: 'south_plaza',
-    rect: { x1: 23, y1: 42, x2: 47, y2: 54 },
+    rect: { x1: 23, y1: 39, x2: 47, y2: 51 },
     unlockCostGold: 450_000,
     reqReputation: 60,
     accent: '#FB923C',
@@ -84,7 +84,7 @@ export const CAMPUS_WINGS: WingDef[] = [
   },
   {
     id: 'west_library',
-    rect: { x1: 50, y1: 42, x2: 72, y2: 54 },
+    rect: { x1: 49, y1: 39, x2: 71, y2: 51 },
     unlockCostGold: 2_500_000,
     reqReputation: 140,
     accent: '#C084FC',
@@ -98,7 +98,7 @@ export const CAMPUS_WINGS: WingDef[] = [
   },
   {
     id: 'agi_spire',
-    rect: { x1: 50, y1: 2, x2: 72, y2: 14 },
+    rect: { x1: 49, y1: 2, x2: 71, y2: 14 },
     unlockCostGold: 15_000_000,
     reqReputation: 320,
     accent: '#F472B6',
@@ -120,7 +120,7 @@ export const ARCANE_RELICS: RelicDef[] = [
   {
     id: 'starlight_fountain',
     gx: 21.5,
-    gy: 28,
+    gy: 26.5,
     propKey: 'fountain',
     icon: '⛲',
     accent: '#38BDF8',
@@ -139,8 +139,8 @@ export const ARCANE_RELICS: RelicDef[] = [
   },
   {
     id: 'compute_obelisk',
-    gx: 48.5,
-    gy: 28,
+    gx: 47.5,
+    gy: 26.5,
     propKey: 'crystal_obelisk',
     icon: '🔮',
     accent: '#A855F7',
@@ -159,8 +159,8 @@ export const ARCANE_RELICS: RelicDef[] = [
   },
   {
     id: 'golden_gemini_statue',
-    gx: 48.5,
-    gy: 16,
+    gx: 47.5,
+    gy: 15.5,
     propKey: 'golden_statue',
     icon: '🏆',
     accent: '#FACC15',
@@ -179,8 +179,8 @@ export const ARCANE_RELICS: RelicDef[] = [
   },
   {
     id: 'grand_bookshelf',
-    gx: 48.5,
-    gy: 40,
+    gx: 47.5,
+    gy: 37.5,
     propKey: 'bookshelf_ne',
     icon: '📚',
     accent: '#F59E0B',
@@ -434,20 +434,19 @@ export const CAT_VARIANT_MAP: Record<CatVariantId, CatVariantDef> = Object.fromE
  * Every room's `seatSlots` are spaced >= 2.5 to 3.0 grid units apart to GUARANTEE ZERO CLIPPING!
  */
 export const ROOMS: RoomDef[] = [
-  // ── WING 1: CORE ARCANE HALL (Free Starter, 1-Tile Solid Wall Grid) ──
+  // ── WING 1: CORE ARCANE HALL (Free Starter, Tight 2-Tile Corridors) ──
   {
     id: 'admissions',
     wingId: 'core',
     kind: 'admissions',
-    rect: { x1: 24, y1: 19, x2: 34, y2: 25 },
-    door: { gx: 29, gy: 26 },
-    lectern: { gx: 29, gy: 20 },
-    // 4 check-in counters lined neatly along the NE back wall with generous wall clearance!
+    rect: { x1: 24, y1: 18, x2: 34, y2: 24 },
+    door: { gx: 29, gy: 25 },
+    lectern: { gx: 29, gy: 19 },
     seatSlots: [
-      { gx: 25.5, gy: 20.4 },
-      { gx: 27.9, gy: 20.4 },
-      { gx: 30.3, gy: 20.4 },
-      { gx: 32.6, gy: 20.4 },
+      { gx: 25.5, gy: 19.4 },
+      { gx: 27.9, gy: 19.4 },
+      { gx: 30.3, gy: 19.4 },
+      { gx: 32.6, gy: 19.4 },
     ],
     accent: '#A78BFA',
     floorA: '#31265C',
@@ -480,13 +479,12 @@ export const ROOMS: RoomDef[] = [
     id: 'pretraining',
     wingId: 'core',
     kind: 'training',
-    rect: { x1: 36, y1: 19, x2: 46, y2: 25 },
-    door: { gx: 41, gy: 26 },
-    lectern: { gx: 41, gy: 20 },
-    // v4.1 Balanced 6-seat layout inside 1-tile-wall classroom (wide doorway buffer & 100% wall clearance!)
+    rect: { x1: 36, y1: 18, x2: 46, y2: 24 },
+    door: { gx: 41, gy: 25 },
+    lectern: { gx: 41, gy: 19 },
     seatSlots: [
-      { gx: 37, gy: 21 }, { gx: 39, gy: 21 }, { gx: 44, gy: 21 },
-      { gx: 37, gy: 23 }, { gx: 39, gy: 23 }, { gx: 42, gy: 23 },
+      { gx: 37, gy: 20 }, { gx: 39, gy: 20 }, { gx: 44, gy: 20 },
+      { gx: 37, gy: 22 }, { gx: 39, gy: 22 }, { gx: 42, gy: 22 },
     ],
     accent: '#38BDF8',
     floorA: '#1E3A5F',
@@ -519,12 +517,12 @@ export const ROOMS: RoomDef[] = [
     id: 'lounge',
     wingId: 'core',
     kind: 'lounge',
-    rect: { x1: 24, y1: 31, x2: 46, y2: 37 },
-    door: { gx: 35, gy: 30 },
-    lectern: { gx: 35, gy: 36 },
+    rect: { x1: 24, y1: 29, x2: 46, y2: 35 },
+    door: { gx: 35, gy: 28 },
+    lectern: { gx: 35, gy: 34 },
     seatSlots: [
-      { gx: 27, gy: 34.4 }, { gx: 31, gy: 33.8 }, { gx: 35, gy: 33.8 }, { gx: 39, gy: 33.8 },
-      { gx: 43, gy: 34.4 }, { gx: 29, gy: 35.8 }, { gx: 36, gy: 35.8 }, { gx: 42, gy: 35.8 },
+      { gx: 27, gy: 32.4 }, { gx: 31, gy: 31.8 }, { gx: 35, gy: 31.8 }, { gx: 39, gy: 31.8 },
+      { gx: 43, gy: 32.4 }, { gx: 29, gy: 33.8 }, { gx: 36, gy: 33.8 }, { gx: 42, gy: 33.8 },
     ],
     accent: '#FB923C',
     floorA: '#4A2511',
@@ -559,12 +557,12 @@ export const ROOMS: RoomDef[] = [
     id: 'physics',
     wingId: 'east_rd',
     kind: 'training',
-    rect: { x1: 51, y1: 19, x2: 60, y2: 25 },
-    door: { gx: 55, gy: 26 },
-    lectern: { gx: 55, gy: 20 },
+    rect: { x1: 50, y1: 18, x2: 59, y2: 24 },
+    door: { gx: 54, gy: 25 },
+    lectern: { gx: 54, gy: 19 },
     seatSlots: [
-      { gx: 52, gy: 21 }, { gx: 54, gy: 21 }, { gx: 58, gy: 21 },
-      { gx: 52, gy: 23 }, { gx: 54, gy: 23 }, { gx: 57, gy: 23 },
+      { gx: 51, gy: 20 }, { gx: 53, gy: 20 }, { gx: 57, gy: 20 },
+      { gx: 51, gy: 22 }, { gx: 53, gy: 22 }, { gx: 56, gy: 22 },
     ],
     accent: '#22D3EE',
     floorA: '#164E63',
@@ -597,12 +595,12 @@ export const ROOMS: RoomDef[] = [
     id: 'robotics',
     wingId: 'east_rd',
     kind: 'training',
-    rect: { x1: 62, y1: 19, x2: 71, y2: 25 },
-    door: { gx: 66, gy: 26 },
-    lectern: { gx: 66, gy: 20 },
+    rect: { x1: 61, y1: 18, x2: 70, y2: 24 },
+    door: { gx: 65, gy: 25 },
+    lectern: { gx: 65, gy: 19 },
     seatSlots: [
-      { gx: 63, gy: 21 }, { gx: 66, gy: 21 }, { gx: 69, gy: 21 },
-      { gx: 63, gy: 23 }, { gx: 66, gy: 23 }, { gx: 69, gy: 23 },
+      { gx: 62, gy: 20 }, { gx: 65, gy: 20 }, { gx: 68, gy: 20 },
+      { gx: 62, gy: 22 }, { gx: 65, gy: 22 }, { gx: 68, gy: 22 },
     ],
     accent: '#F472B6',
     floorA: '#4A1D4A',
@@ -635,12 +633,12 @@ export const ROOMS: RoomDef[] = [
     id: 'rlhf',
     wingId: 'east_rd',
     kind: 'training',
-    rect: { x1: 51, y1: 31, x2: 71, y2: 37 },
-    door: { gx: 61, gy: 30 },
-    lectern: { gx: 61, gy: 36 },
+    rect: { x1: 50, y1: 29, x2: 70, y2: 35 },
+    door: { gx: 60, gy: 28 },
+    lectern: { gx: 60, gy: 34 },
     seatSlots: [
-      { gx: 53, gy: 33 }, { gx: 57, gy: 33 }, { gx: 61, gy: 33 }, { gx: 65, gy: 33 },
-      { gx: 68, gy: 33 }, { gx: 55, gy: 35 }, { gx: 63, gy: 35 },
+      { gx: 52, gy: 31 }, { gx: 56, gy: 31 }, { gx: 60, gy: 31 }, { gx: 64, gy: 31 },
+      { gx: 67, gy: 31 }, { gx: 54, gy: 33 }, { gx: 62, gy: 33 },
     ],
     accent: '#34D399',
     floorA: '#134E4A',
@@ -675,12 +673,12 @@ export const ROOMS: RoomDef[] = [
     id: 'exam',
     wingId: 'core',
     kind: 'exam',
-    rect: { x1: 4, y1: 31, x2: 11, y2: 40 },
-    door: { gx: 7, gy: 30 },
-    lectern: { gx: 8, gy: 33 },
+    rect: { x1: 4, y1: 29, x2: 11, y2: 38 },
+    door: { gx: 7, gy: 28 },
+    lectern: { gx: 8, gy: 31 },
     seatSlots: [
-      { gx: 5, gy: 35 }, { gx: 7, gy: 35 }, { gx: 10, gy: 35 },
-      { gx: 5, gy: 38 }, { gx: 7, gy: 38 }, { gx: 10, gy: 38 },
+      { gx: 5, gy: 33 }, { gx: 7, gy: 33 }, { gx: 10, gy: 33 },
+      { gx: 5, gy: 36 }, { gx: 7, gy: 36 }, { gx: 10, gy: 36 },
     ],
     accent: '#FACC15',
     floorA: '#422006',
@@ -713,12 +711,12 @@ export const ROOMS: RoomDef[] = [
     id: 'production',
     wingId: 'core',
     kind: 'production',
-    rect: { x1: 4, y1: 16, x2: 11, y2: 25 },
-    door: { gx: 7, gy: 26 },
-    lectern: { gx: 8, gy: 18 },
+    rect: { x1: 4, y1: 15, x2: 11, y2: 24 },
+    door: { gx: 7, gy: 25 },
+    lectern: { gx: 8, gy: 17 },
     seatSlots: [
-      { gx: 6, gy: 20 }, { gx: 10, gy: 20 },
-      { gx: 6, gy: 23 }, { gx: 10, gy: 23 },
+      { gx: 6, gy: 19 }, { gx: 10, gy: 19 },
+      { gx: 6, gy: 22 }, { gx: 10, gy: 22 },
     ],
     accent: '#FDE047',
     floorA: '#3B1E66',
@@ -824,17 +822,17 @@ export const ROOMS: RoomDef[] = [
     },
   },
 
-  // ── WING 5: SOUTHEAST GRAND ARCANE FORGE (50..72, 42..54) ──
+  // ── WING 5: SOUTHEAST GRAND ARCANE FORGE (49..71, 39..51) ──
   {
     id: 'tool_forge',
     wingId: 'west_library',
     kind: 'training',
-    rect: { x1: 51, y1: 43, x2: 71, y2: 53 },
-    door: { gx: 61, gy: 42 },
-    lectern: { gx: 61, gy: 45 },
+    rect: { x1: 50, y1: 40, x2: 70, y2: 50 },
+    door: { gx: 60, gy: 39 },
+    lectern: { gx: 60, gy: 42 },
     seatSlots: [
-      { gx: 54, gy: 48 }, { gx: 58, gy: 48 }, { gx: 62, gy: 48 }, { gx: 66, gy: 48 },
-      { gx: 56, gy: 51 }, { gx: 64, gy: 51 },
+      { gx: 53, gy: 45 }, { gx: 57, gy: 45 }, { gx: 61, gy: 45 }, { gx: 65, gy: 45 },
+      { gx: 55, gy: 48 }, { gx: 63, gy: 48 },
     ],
     accent: '#F59E0B',
     floorA: '#451A03',
@@ -864,17 +862,17 @@ export const ROOMS: RoomDef[] = [
     },
   },
 
-  // ── WING 4: SOUTH STARLIGHT TRADE PLAZA (23..47, 42..54) ──
+  // ── WING 4: SOUTH STARLIGHT TRADE PLAZA (23..47, 39..51) ──
   {
     id: 'festival_plaza',
     wingId: 'south_plaza',
     kind: 'lounge',
-    rect: { x1: 24, y1: 43, x2: 34, y2: 53 },
-    door: { gx: 29, gy: 42 },
-    lectern: { gx: 29, gy: 51 },
+    rect: { x1: 24, y1: 40, x2: 34, y2: 50 },
+    door: { gx: 29, gy: 39 },
+    lectern: { gx: 29, gy: 48 },
     seatSlots: [
-      { gx: 26, gy: 46 }, { gx: 29, gy: 46 }, { gx: 32, gy: 46 },
-      { gx: 26, gy: 50 }, { gx: 29, gy: 50 }, { gx: 32, gy: 50 },
+      { gx: 26, gy: 43 }, { gx: 29, gy: 43 }, { gx: 32, gy: 43 },
+      { gx: 26, gy: 47 }, { gx: 29, gy: 47 }, { gx: 32, gy: 47 },
     ],
     accent: '#F472B6',
     floorA: '#4C1D4E',
@@ -907,12 +905,12 @@ export const ROOMS: RoomDef[] = [
     id: 'potion_bazaar',
     wingId: 'south_plaza',
     kind: 'training',
-    rect: { x1: 36, y1: 43, x2: 46, y2: 53 },
-    door: { gx: 41, gy: 42 },
-    lectern: { gx: 41, gy: 51 },
+    rect: { x1: 36, y1: 40, x2: 46, y2: 50 },
+    door: { gx: 41, gy: 39 },
+    lectern: { gx: 41, gy: 48 },
     seatSlots: [
-      { gx: 38, gy: 46 }, { gx: 41, gy: 46 }, { gx: 44, gy: 46 },
-      { gx: 38, gy: 50 }, { gx: 41, gy: 50 }, { gx: 44, gy: 50 },
+      { gx: 38, gy: 43 }, { gx: 41, gy: 43 }, { gx: 44, gy: 43 },
+      { gx: 38, gy: 47 }, { gx: 41, gy: 47 }, { gx: 44, gy: 47 },
     ],
     accent: '#FB923C',
     floorA: '#4A2511',
@@ -947,12 +945,12 @@ export const ROOMS: RoomDef[] = [
     id: 'reasoning_tower',
     wingId: 'agi_spire',
     kind: 'training',
-    rect: { x1: 51, y1: 3, x2: 60, y2: 13 },
-    door: { gx: 55, gy: 14 },
-    lectern: { gx: 55, gy: 5 },
+    rect: { x1: 50, y1: 3, x2: 59, y2: 13 },
+    door: { gx: 54, gy: 14 },
+    lectern: { gx: 54, gy: 5 },
     seatSlots: [
-      { gx: 53, gy: 8 }, { gx: 55, gy: 8 }, { gx: 58, gy: 8 },
-      { gx: 53, gy: 11 }, { gx: 58, gy: 11 },
+      { gx: 52, gy: 8 }, { gx: 54, gy: 8 }, { gx: 57, gy: 8 },
+      { gx: 52, gy: 11 }, { gx: 57, gy: 11 },
     ],
     accent: '#38BDF8',
     floorA: '#172554',
@@ -985,13 +983,13 @@ export const ROOMS: RoomDef[] = [
     id: 'ultra_gate',
     wingId: 'agi_spire',
     kind: 'production',
-    rect: { x1: 62, y1: 3, x2: 71, y2: 13 },
-    door: { gx: 66, gy: 14 },
-    lectern: { gx: 66, gy: 5 },
+    rect: { x1: 61, y1: 3, x2: 70, y2: 13 },
+    door: { gx: 65, gy: 14 },
+    lectern: { gx: 65, gy: 5 },
     // Wide 3-tile spacing for grand Ultra Portals -> ZERO CLIPPING!
     seatSlots: [
-      { gx: 64, gy: 8 }, { gx: 69, gy: 8 },
-      { gx: 64, gy: 11 }, { gx: 69, gy: 11 },
+      { gx: 63, gy: 8 }, { gx: 68, gy: 8 },
+      { gx: 63, gy: 11 }, { gx: 68, gy: 11 },
     ],
     accent: '#FDE047',
     floorA: '#3B0764',
