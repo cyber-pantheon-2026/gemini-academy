@@ -11,9 +11,12 @@ import {
 } from '../data/academyData';
 import {
   CROSSROADS_PLAZAS,
+  SOLID_WALL_CELLS,
   findGridPath,
+  isDoorwayTile,
   isDoubleDoorRoom,
   isInsideCrossroadsPlaza,
+  isSolidWallTile,
   isWalkableTile,
   vectorToDir8,
 } from '../engine/gridPathfinding';
@@ -96,19 +99,19 @@ const WARM_GLOW_SPRITE = createRadialGlowSprite('rgba(255, 224, 145, 0.92)', 'rg
 const STAR_GLOW_SPRITE = createRadialGlowSprite('rgba(165, 228, 255, 0.88)', 'rgba(139, 92, 246, 0.34)');
 
 const DINING_STALL_SLOTS: Array<{ gx: number; gy: number; chef: StaffId }> = [
-  { gx: 26.2, gy: 29.0, chef: 'minimax' },
-  { gx: 40.5, gy: 29.0, chef: 'doubao' },
-  { gx: 30.2, gy: 29.0, chef: 'kimi' },
-  { gx: 37.2, gy: 29.0, chef: 'qwen' },
+  { gx: 27.2, gy: 32.0, chef: 'minimax' },
+  { gx: 41.5, gy: 32.0, chef: 'doubao' },
+  { gx: 31.2, gy: 32.0, chef: 'kimi' },
+  { gx: 38.2, gy: 32.0, chef: 'qwen' },
 ];
 
 // Clean, non-overlapping interactive Foyer & Crossroads Plaza benches where cats can sit & rest!
 const CAMPUS_BENCH_SPOTS: Array<{ id: string; gx: number; gy: number; faceDir: StudentAgent['dir'] }> = [
-  { id: 'foyer_n', gx: 15.8, gy: 22.8, faceDir: 'SE' },
-  { id: 'foyer_s', gx: 15.8, gy: 29.2, faceDir: 'NE' },
-  { id: 'plaza_1_ne', gx: 23.2, gy: 24.1, faceDir: 'SW' },
-  { id: 'plaza_2_ne', gx: 48.2, gy: 24.1, faceDir: 'SW' },
-  { id: 'plaza_2_sw', gx: 44.8, gy: 27.9, faceDir: 'NE' },
+  { id: 'foyer_n', gx: 15.8, gy: 24.8, faceDir: 'SE' },
+  { id: 'foyer_s', gx: 15.8, gy: 31.2, faceDir: 'NE' },
+  { id: 'plaza_1_ne', gx: 21.5, gy: 24.8, faceDir: 'SW' },
+  { id: 'plaza_2_ne', gx: 48.5, gy: 24.8, faceDir: 'SW' },
+  { id: 'plaza_2_sw', gx: 48.5, gy: 31.2, faceDir: 'NE' },
 ];
 
 export const MIN_ZOOM = 0.22;
@@ -200,17 +203,17 @@ function buildOutdoorForest(): ForestDecorItem[] {
   const items: ForestDecorItem[] = [];
   const isInsideMainCastle = (gx: number, gy: number) =>
     (gx >= 20 && gx <= GRID_W - 2 && gy >= 1 && gy <= GRID_H - 2) ||
-    (gx >= 13 && gx <= 21 && gy >= 20 && gy <= 32);
-  // Exclude the two independent Front Courtyard Landmarks (production NE: 4..12,14..23 & exam SW: 4..12,29..38) + 1-tile garden walk border
+    (gx >= 13 && gx <= 21 && gy >= 22 && gy <= 34);
+  // Exclude the two independent Front Courtyard Landmarks (production NE: 3..12,15..26 & exam SW: 3..12,30..41) + 1-tile garden walk border
   const isInsideCourtyardLandmark = (gx: number, gy: number) =>
-    (gx >= 3 && gx <= 13 && gy >= 13 && gy <= 24) ||
-    (gx >= 3 && gx <= 13 && gy >= 28 && gy <= 39);
-  const isOnForestRoad = (gx: number, gy: number) => gx >= 0 && gx <= 14 && gy >= 24 && gy <= 28;
+    (gx >= 2 && gx <= 13 && gy >= 14 && gy <= 27) ||
+    (gx >= 2 && gx <= 13 && gy >= 29 && gy <= 42);
+  const isOnForestRoad = (gx: number, gy: number) => gx >= 0 && gx <= 14 && gy >= 26 && gy <= 30;
 
   // Curated warm glowing street lamps lining the Grand Entrance Boulevard!
   for (const lx of [2, 6, 11]) {
-    items.push({ gx: lx, gy: 24.1, kind: 'lamp' });
-    items.push({ gx: lx, gy: 27.9, kind: 'lamp' });
+    items.push({ gx: lx, gy: 26.1, kind: 'lamp' });
+    items.push({ gx: lx, gy: 29.9, kind: 'lamp' });
   }
 
   for (let gy = -FOREST_PAD; gy <= GRID_H + FOREST_PAD; gy += 2) {
@@ -369,8 +372,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
   focusMissingCbRef.current = onFocusStudentMissing;
   inspectCbRef.current = onInspectCharacter;
 
-  // Camera starts focused warmly on the Core Hall (gx=34, gy=26) with zoom = 0.92!
-  const defaultFocusIso = gridToIso(34, 26);
+  // Camera starts focused warmly on the Core Hall (gx=35, gy=28) with zoom = 0.92!
+  const defaultFocusIso = gridToIso(35, 28);
   const camRef = useRef({
     worldX: defaultFocusIso.x,
     worldY: defaultFocusIso.y,
@@ -390,7 +393,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     } else if (zoomCmd.kind === 'out') {
       cam.zoom = Math.max(MIN_ZOOM, cam.zoom / 1.28);
     } else {
-      const f = gridToIso(34, 26);
+      const f = gridToIso(35, 28);
       cam.worldX = f.x;
       cam.worldY = f.y;
       cam.zoom = 0.92;
@@ -474,7 +477,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
     spawnTimerRef.current = 0;
     snackTimerRef.current = 0;
     orbTimerRef.current = 0;
-    const f = gridToIso(34, 26);
+    const f = gridToIso(35, 28);
     camRef.current.worldX = f.x;
     camRef.current.worldY = f.y;
     camRef.current.zoom = 0.92;
@@ -737,7 +740,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       const unlockedPool = saveRef.current.unlockedVariants.length > 0 ? saveRef.current.unlockedVariants : (['starlight', 'carbon'] as CatVariantId[]);
       const starters: CatVariantId[] = [0, 1, 2, 3].map((idx) => unlockedPool[idx % unlockedPool.length]);
       starters.forEach((v, i) => {
-        const startPt = { gx: 8 + i * 2.5, gy: 26 };
+        const startPt = { gx: 8 + i * 2.5, gy: 28 };
         const idNum = nextIdRef.current++;
         const st: StudentAgent = {
           id: idNum,
@@ -802,28 +805,39 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
       for (let gy = -FOREST_PAD; gy <= GRID_H + FOREST_PAD; gy++) {
         for (let gx = 0; gx <= GRID_W + FOREST_PAD; gx++) {
           const p = gridToIso(gx, gy);
-          // Determine tile style once during baking
-          const isForestBoulevard = gy >= 25 && gy <= 27 && gx >= 0 && gx <= 13;
-          const isGrandFoyerCarpet = gy >= 25 && gy <= 27 && gx >= 14 && gx <= 21;
-          const isGrandFoyerFloor = gx >= 14 && gx <= 21 && gy >= 21 && gy <= 31;
-          const isInsideCastleFootprint = gx >= 21 && gx <= 69 && gy >= 2 && gy <= 51;
+          // Determine tile style once during baking (v4.1 True 1-Tile Solid Wall Grid 76x58)
+          const isForestBoulevard = gy >= 27 && gy <= 29 && gx >= 0 && gx <= 13;
+          const isGrandFoyerCarpet = gy >= 27 && gy <= 29 && gx >= 14 && gx <= 20;
+          const isGrandFoyerFloor = gx >= 14 && gx <= 20 && gy >= 23 && gy <= 33;
+          const isInsideCastleFootprint = gx >= 21 && gx <= 72 && gy >= 2 && gy <= 54;
           const isPlazaTile = isInsideCrossroadsPlaza(gx, gy);
+          const isSolidWall = isSolidWallTile(gx, gy);
+          const isDoorway = isDoorwayTile(gx, gy);
           const isCastleCorridor =
-            isGrandFoyerCarpet ||
-            isPlazaTile ||
-            (isInsideCastleFootprint &&
-              ((gy >= 25 && gy <= 27) ||
-                (gy >= 15 && gy <= 17) ||
-                (gy >= 35 && gy <= 37) ||
-                (gx >= 21 && gx <= 22) ||
-                (gx >= 46 && gx <= 47) ||
-                (gy === 44 && gx >= 47)));
+            !isSolidWall &&
+            (isGrandFoyerCarpet ||
+              isPlazaTile ||
+              (isInsideCastleFootprint &&
+                ((gy >= 27 && gy <= 29) ||
+                  (gy >= 15 && gy <= 17) ||
+                  (gy >= 39 && gy <= 41) ||
+                  (gx >= 21 && gx <= 22) ||
+                  (gx >= 48 && gx <= 49))));
 
           let fill = (gx + gy) % 2 === 0 ? skyNow.lawnA : skyNow.lawnB;
           let stroke: string | undefined = undefined;
           let tileKey: string | undefined = 'meadow_grass';
 
-          if (isCastleCorridor) {
+          if (isSolidWall) {
+            // Solid dark stone foundation under 1-tile masonry walls (ZERO wood floor peeking!)
+            fill = '#141520';
+            stroke = 'rgba(130, 126, 146, 0.14)';
+            tileKey = undefined;
+          } else if (isDoorway) {
+            fill = '#6B5E52';
+            stroke = 'rgba(253,224,71,0.12)';
+            tileKey = 'stone_floor';
+          } else if (isCastleCorridor) {
             fill = '#581C87';
             stroke = 'rgba(253,224,71,0.14)';
             tileKey = 'star_carpet';
@@ -911,7 +925,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           codeName: makeAgentCodename(variantId, idNum),
           variantId,
           gx: 0.2,
-          gy: 26,
+          gy: 28,
           dir: 'E',
           walkCycle: 0,
           path: [],
@@ -931,7 +945,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         studentsRef.current.push(st);
         // Door attendant warmly greets incoming freshmen at the Grand Entrance Foyer!
         if (Math.random() < 0.65) {
-          spawnBurst(15.2, 24.8, 'heart', '#FB7299', 4);
+          spawnBurst(15.2, 26.8, 'heart', '#FB7299', 4);
         }
       }
 
@@ -1111,7 +1125,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 st.isAngryWalkout = true;
                 st.waitSec = 0;
                 st.queueSlotIndex = undefined;
-                st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 26 });
+                st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 28 });
               }
             }
           }
@@ -1284,7 +1298,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                   });
                 }
                 st.stage = 'leaving';
-                st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 26 });
+                st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 28 });
               }
             }
           } else if (st.stage === 'examining') {
@@ -1308,7 +1322,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 st.hasWizardHat = true;
                 prodCbRef.current(st.variantId, Math.max(20, examGold), false);
                 st.stage = 'leaving';
-                st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 26 });
+                st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 28 });
               }
             } else {
               // v3.2 Retake & Yield-Seat Rest Loop (zero permanent seat lock on low pass rates!)
@@ -1407,7 +1421,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               '#FDE047'
             );
             st.stage = 'leaving';
-            st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 26 });
+            st.path = findGridPath({ gx: st.gx, gy: st.gy }, { gx: 1, gy: 28 });
           }
         }
         nextStudents.push(st);
@@ -1581,12 +1595,14 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                   streetLampImg.naturalWidth > 0
                     ? w * (streetLampImg.naturalHeight / streetLampImg.naturalWidth)
                     : 60;
+                spriteAnimator.drawPropShadow(ctx, streetLampImg, 0, 6, w, h, sunDirX, shadowOpacity);
                 ctx.drawImage(streetLampImg, -w / 2, -h + 10, w, h);
               }
             } else {
               const img = spriteAnimator.getPropImage(dec.kind);
               if (img) {
                 const sz = dec.kind === 'hedge_flower' ? 52 : 96;
+                spriteAnimator.drawPropShadow(ctx, img, 0, 10, sz, sz, sunDirX, shadowOpacity * 0.95);
                 ctx.drawImage(img, -sz / 2, -sz + 14, sz, sz);
               }
             }
@@ -1601,18 +1617,18 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const potted1 = spriteAnimator.getArchImage('prop_potted_plant') ?? spriteAnimator.getPropImage('hedge_flower');
         const potted2 = spriteAnimator.getArchImage('prop_potted_plant_2') ?? potted1;
         const potted3 = spriteAnimator.getArchImage('prop_potted_plant_3') ?? potted1;
-        const pillarImg = spriteAnimator.getArchImage('prop_pillar');
+        const pillarImg = spriteAnimator.getArchImage('prop_pillar_solid') ?? spriteAnimator.getArchImage('prop_pillar');
         const benchImg = spriteAnimator.getPropImage('plaza_bench') ?? spriteAnimator.getArchImage('prop_plaza_bench');
         const statueImg = spriteAnimator.getPropImage('golden_statue') ?? spriteAnimator.getArchImage('prop_golden_statue');
         const crystalBaseImg = spriteAnimator.getArchImage('prop_crystal_base') ?? spriteAnimator.getPropImage('crystal_base');
         const crystalGemImg = spriteAnimator.getArchImage('prop_crystal_gem') ?? spriteAnimator.getPropImage('crystal_gem');
         const obeliskImg = spriteAnimator.getPropImage('crystal_obelisk') ?? spriteAnimator.getArchImage('prop_crystal_obelisk');
 
-        // Grand Isometric 2:1 Perpendicular Stone Archway at Foyer Entrance (gx=14, gy=26; 256x256, anchorX=120, anchorY=225 -> straddles NW->SE stone boulevard!)
-        const archP = gridToIso(14, 26);
+        // Grand Isometric 2:1 Perpendicular Stone Archway at Foyer Entrance (gx=14, gy=28; 256x256, anchorX=120, anchorY=225 -> straddles NW->SE stone boulevard!)
+        const archP = gridToIso(14, 28);
         if (isIsoVisible(archP.x, archP.y, 180)) {
           drawables.push({
-            depth: computePainterDepth(14, 26, 2),
+            depth: computePainterDepth(14, 28, 2),
             draw: () => {
               if (foyerArchImg) {
                 const aw = 164;
@@ -1631,10 +1647,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
 
         // Foyer Corner Pillars (128x256, anchorX=64, anchorY=244), Potted Plants, Welcome Counter, Bookshelves & Guide Lectern
         const foyerPillars: Array<[number, number]> = [
-          [14, 21],
-          [21, 21],
-          [14, 31],
-          [21, 31],
+          [14, 23],
+          [20, 23],
+          [14, 33],
+          [20, 33],
         ];
         if (pillarImg) {
           for (const [pgx, pgy] of foyerPillars) {
@@ -1643,9 +1659,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             drawables.push({
               depth: computePainterDepth(pgx, pgy, -6),
               draw: () => {
-                const pw = 34;
-                const ph = 68;
-                ctx.drawImage(pillarImg, pt.x - pw / 2, pt.y - ph * (244 / 256), pw, ph);
+                const pw = 42;
+                const ph = 90.6;
+                spriteAnimator.drawPropShadow(ctx, pillarImg, pt.x, pt.y + 4, pw, ph, sunDirX, shadowOpacity);
+                ctx.drawImage(pillarImg, pt.x - pw / 2, pt.y - 84.65, pw, ph);
               },
             });
           }
@@ -1660,33 +1677,34 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           bob?: boolean;
         }> = [
           // Symmetrical Hand-Painted Potted Plants lining Foyer & Forest Stone Boulevard
-          { gx: 15.2, gy: 21.8, img: potted1, sz: 40 },
-          { gx: 20.2, gy: 21.8, img: potted2, sz: 40 },
-          { gx: 15.2, gy: 30.2, img: potted2, sz: 40 },
-          { gx: 20.2, gy: 30.2, img: potted3, sz: 40 },
-          { gx: 10, gy: 24.2, img: potted1, sz: 38 },
-          { gx: 10, gy: 27.8, img: potted2, sz: 38 },
-          { gx: 6, gy: 24.2, img: potted3, sz: 38 },
-          { gx: 6, gy: 27.8, img: potted1, sz: 38 },
+          { gx: 15.2, gy: 23.8, img: potted1, sz: 40 },
+          { gx: 19.6, gy: 23.8, img: potted2, sz: 40 },
+          { gx: 15.2, gy: 32.2, img: potted2, sz: 40 },
+          { gx: 19.6, gy: 32.2, img: potted3, sz: 40 },
+          { gx: 10, gy: 26.2, img: potted1, sz: 38 },
+          { gx: 10, gy: 29.8, img: potted2, sz: 38 },
+          { gx: 6, gy: 26.2, img: potted3, sz: 38 },
+          { gx: 6, gy: 29.8, img: potted1, sz: 38 },
           // 2 Clean Symmetrical Garden Benches in West Foyer (zero overlap with Plaza 1 pillars!)
-          { gx: 15.8, gy: 22.8, img: benchImg, sz: 52 },
-          { gx: 15.8, gy: 29.2, img: benchImg, sz: 52 },
+          { gx: 15.8, gy: 24.8, img: benchImg, sz: 52 },
+          { gx: 15.8, gy: 31.2, img: benchImg, sz: 52 },
           // Majestic Flanking Magical Landmarks: Golden Gemini Statue (North)
-          { gx: 17.8, gy: 22.4, img: statueImg, sz: 78, bias: 2 },
+          { gx: 17.6, gy: 24.4, img: statueImg, sz: 78, bias: 2 },
         ];
         // South Flank Split Crystal Obelisk: Static Stone Pedestal + Independently Floating Arcane Crystal Gem!
         {
-          const pt = gridToIso(17.8, 29.5);
+          const pt = gridToIso(17.6, 31.5);
           if (isIsoVisible(pt.x, pt.y, 120)) {
             if (crystalBaseImg && crystalGemImg) {
               const floatY = Math.sin(nowSec * 2.4) * 5.0;
               drawables.push({
-                depth: computePainterDepth(17.8, 29.5, 2),
+                depth: computePainterDepth(17.6, 31.5, 2),
                 draw: () => {
                   const w = 52;
                   const h = 104;
                   const dx = pt.x - w / 2;
                   const dy = pt.y - h * (244 / 256);
+                  spriteAnimator.drawPropShadow(ctx, crystalBaseImg, pt.x, pt.y + 3, w, h, sunDirX, shadowOpacity);
                   // Draw floating gem FIRST, then static pedestal base so front golden claws naturally cradle the gem!
                   ctx.drawImage(crystalGemImg, dx, dy + floatY, w, h);
                   ctx.drawImage(crystalBaseImg, dx, dy, w, h);
@@ -1694,7 +1712,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               });
             } else if (obeliskImg) {
               drawables.push({
-                depth: computePainterDepth(17.8, 29.5, 2),
+                depth: computePainterDepth(17.6, 31.5, 2),
                 draw: () => {
                   const w = 74;
                   const h = obeliskImg.naturalWidth > 0 ? w * (obeliskImg.naturalHeight / obeliskImg.naturalWidth) : 74;
@@ -1715,6 +1733,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           drawables.push({
             depth: computePainterDepth(fp.gx, fp.gy, fp.bias ?? 0),
             draw: () => {
+              spriteAnimator.drawPropShadow(ctx, img, pt.x, pt.y + 10, w, h, sunDirX, shadowOpacity);
               if (fp.bob) {
                 ctx.save();
                 ctx.fillStyle = 'rgba(139, 92, 246, 0.28)';
@@ -1730,10 +1749,10 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
 
         // Foyer Door Attendants — Chinese AI Girls (Kimi & Qwen) warmly greeting incoming freshmen!
         const attendants: Array<{ gx: number; gy: number; staff: StaffId; dir: StudentAgent['dir'] }> = [
-          { gx: 15.2, gy: 24.4, staff: 'kimi', dir: 'W' },
-          { gx: 15.2, gy: 27.6, staff: 'qwen', dir: 'NW' },
+          { gx: 15.2, gy: 26.4, staff: 'kimi', dir: 'W' },
+          { gx: 15.2, gy: 29.6, staff: 'qwen', dir: 'NW' },
         ];
-        const hasFreshmanNearArch = studentsRef.current.some((st) => Math.hypot(st.gx - 14.5, st.gy - 26) < 3.2);
+        const hasFreshmanNearArch = studentsRef.current.some((st) => Math.hypot(st.gx - 14.5, st.gy - 28) < 3.2);
         for (const att of attendants) {
           const ap = gridToIso(att.gx, att.gy);
           if (!isIsoVisible(ap.x, ap.y, 80)) continue;
@@ -1752,6 +1771,60 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           });
         }
       }
+
+      // 2b-0. v4.1 TRUE 1-TILE SOLID WALL CAPS (tile_wall_cap_solid.png lifted -42px on EVERY 1-tile solid wall cell + arched doorway lintels!)
+      {
+        const wallCapImg = spriteAnimator.getTileImage('wall_cap_solid');
+        const WALL_CAP_LIFT = -42;
+        const capCells: Array<{ gx: number; gy: number }> = [...SOLID_WALL_CELLS];
+        // Also cap non-admissions arched doorways so the 1-tile masonry roof lintel runs 100% seamlessly over every door!
+        for (const r of ROOMS) {
+          if (r.kind === 'admissions') continue;
+          capCells.push({ gx: r.door.gx, gy: r.door.gy });
+          if (isDoubleDoorRoom(r.id)) {
+            capCells.push({ gx: r.door.gx + 1, gy: r.door.gy });
+          }
+        }
+        for (const wc of capCells) {
+          const c = gridToIso(wc.gx, wc.gy);
+          if (!isIsoVisible(c.x, c.y + WALL_CAP_LIFT, 80)) continue;
+          drawables.push({
+            depth: computePainterDepth(wc.gx, wc.gy, -12),
+            isWall: true,
+            isoBox: {
+              minX: wc.gx - 0.5,
+              maxX: wc.gx + 0.5,
+              minY: wc.gy - 0.5,
+              maxY: wc.gy + 0.5,
+            },
+            draw: () => {
+              if (wallCapImg) {
+                ctx.drawImage(
+                  wallCapImg,
+                  c.x - TILE_W / 2 - 0.5,
+                  c.y - TILE_H / 2 + WALL_CAP_LIFT - 0.5,
+                  TILE_W + 1,
+                  TILE_H + 1
+                );
+              } else {
+                ctx.beginPath();
+                ctx.moveTo(c.x, c.y - TILE_H / 2 + WALL_CAP_LIFT);
+                ctx.lineTo(c.x + TILE_W / 2, c.y + WALL_CAP_LIFT);
+                ctx.lineTo(c.x, c.y + TILE_H / 2 + WALL_CAP_LIFT);
+                ctx.lineTo(c.x - TILE_W / 2, c.y + WALL_CAP_LIFT);
+                ctx.closePath();
+                ctx.fillStyle = '#181A24';
+                ctx.fill();
+              }
+            },
+          });
+        }
+      }
+
+      // Deduplicated corner pillars across shared 1-tile solid wall corners
+      const placedCornerPillars = new Set<string>();
+      const hasRoomInteriorAt = (tx: number, ty: number) =>
+        ROOMS.some((r) => tx >= r.rect.x1 && tx <= r.rect.x2 && ty >= r.rect.y1 && ty <= r.rect.y2);
 
       // 2b. Gothic Sprite-Textured Walls, Stained Glass Windows, Doorways, Pillars & Dynamic Room Props
       // Renders BOTH unlocked wings AND dimmed unlit locked wings (real unlit castle architecture, zero black boxes!)
@@ -1776,7 +1849,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const door2Closed = spriteAnimator.getArchImage('door_tile2_ne_closed');
         const door2Back = spriteAnimator.getArchImage('door_tile2_ne_open_back');
         const door2Front = spriteAnimator.getArchImage('door_tile2_ne_open_front');
-        const pillarImg = spriteAnimator.getArchImage('prop_pillar');
+        const pillarImg = spriteAnimator.getArchImage('prop_pillar_solid') ?? spriteAnimator.getArchImage('prop_pillar');
 
         const isDoubleDoor = isDoubleDoorRoom(room.id);
         const doorCenterGx = isDoubleDoor ? room.door.gx + 0.5 : room.door.gx;
@@ -1843,7 +1916,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         };
 
-        // v2.4 Tall Proportionate 3-Tile Isometric Wall Segments (S = 3 * 28 = 84px, wallFaceH = 42px -> aligns cleanly with pillars & students!)
+        // v4.1 True 1-Tile Solid Wall Brick Faces (S = 3 * 28 = 84px, wallFaceH = 42px -> flush with -42px 1-tile caps & 128x276 pillars!)
         const SEG = 3;
         const S = SEG * (TILE_W / 2); // 84px
         const wallY0 = room.rect.y1 - 0.5;
@@ -1851,7 +1924,6 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const totalX = room.rect.x2 - room.rect.x1 + 1;
         const totalY = room.rect.y2 - room.rect.y1 + 1;
 
-        // Clip a 1D wall run [a, b] against all Crossroads Plaza cutouts intersecting the fixed coordinate
         const subtractIntervals = (
           a: number,
           b: number,
@@ -1873,28 +1945,13 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           return runs;
         };
 
-        const getPlazaXCutsAtY = (yPos: number): Array<[number, number]> =>
-          CROSSROADS_PLAZAS.filter((pz) => {
-            const py1 = Math.ceil(pz.cy - pz.r) - 0.5;
-            const py2 = Math.floor(pz.cy + pz.r) + 0.5;
-            return yPos > py1 + 0.05 && yPos < py2 - 0.05;
-          }).map((pz) => [Math.ceil(pz.cx - pz.r) - 0.5, Math.floor(pz.cx + pz.r) + 0.5]);
-
-        const getPlazaYCutsAtX = (xPos: number): Array<[number, number]> =>
-          CROSSROADS_PLAZAS.filter((pz) => {
-            const px1 = Math.ceil(pz.cx - pz.r) - 0.5;
-            const px2 = Math.floor(pz.cx + pz.r) + 0.5;
-            return xPos > px1 + 0.05 && xPos < px2 - 0.05;
-          }).map((pz) => [Math.ceil(pz.cy - pz.r) - 0.5, Math.floor(pz.cy + pz.r) + 0.5]);
-
-        // NE back wall (nw -> ne along y = wallY0; cleanly clipped at plaza cutouts AND v3.0 transparent north doorways!)
-        const hasNorthDoor = room.door.gy < room.rect.y1;
+        // NE back wall (facing SW along y = wallY0, which is the front brick face of the 1-tile north wall row y1 - 1!)
+        const hasNorthDoor = room.door.gy === room.rect.y1 - 1;
         const northDoorFrameStart = isDoubleDoor ? room.door.gx - 2.5 : room.door.gx - 1.5;
         const northDoorFrameEnd = northDoorFrameStart + (isDoubleDoor ? 6 : 3);
-        const neBackCuts = [
-          ...getPlazaXCutsAtY(wallY0),
-          ...(hasNorthDoor ? ([[northDoorFrameStart, northDoorFrameEnd]] as Array<[number, number]>) : []),
-        ];
+        const neBackCuts: Array<[number, number]> = hasNorthDoor
+          ? [[northDoorFrameStart, northDoorFrameEnd]]
+          : [];
         if (hasNorthDoor) {
           pushSplitNEDoorway(northDoorFrameStart, wallY0, false);
         }
@@ -1908,8 +1965,6 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             const segIdx = Math.floor((gxStart - wallX0) / SEG);
             const midSegIdx = Math.floor(totalX / (SEG * 2));
             const isClassroomWall = room.kind === 'training';
-            // v3.1.1 In classrooms, shift the starry wall painting to the upper-left blank brick segment (segIdx === 0, left of Bulletin Board)
-            // and keep clean stone brick directly behind the Bulletin Board & Blackboard so nothing crowds or overlaps!
             const nearBoardOrBulletin =
               isClassroomWall &&
               (Math.abs(segMidGx - (room.lectern.gx + 0.2)) < 1.85 ||
@@ -1948,30 +2003,123 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
-        // NW back wall (nw -> sw along x = wallX0; cleanly clipped at exact plaza cutout boundaries!)
-        for (const [runA, runB] of subtractIntervals(wallY0, wallY0 + totalY, getPlazaYCutsAtX(wallX0))) {
-          for (let gyStart = runA; gyStart < runB - 0.01; gyStart += SEG) {
-            const span = Math.min(SEG, runB - gyStart);
-            const pTop = gridToIso(wallX0, gyStart);
+        // NW back wall (facing SE along x = wallX0, which is the front brick face of the 1-tile west wall col x1 - 1!)
+        for (let gyStart = wallY0; gyStart < wallY0 + totalY - 0.01; gyStart += SEG) {
+          const span = Math.min(SEG, wallY0 + totalY - gyStart);
+          const pTop = gridToIso(wallX0, gyStart);
+          if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
+
+          const segMidGy = gyStart + span / 2;
+          const isDoorSeg = room.door.gx === room.rect.x1 - 1 && Math.abs(room.door.gy - segMidGy) <= 1.55;
+          const segIdx = Math.floor((gyStart - wallY0) / SEG);
+          const img = isDoorSeg
+            ? (isDoorOpenNow ? wallDoorOpenNW : wallDoorNW) ?? wallStoneNW
+            : isActive && segIdx % 2 === 1 && wallWinNW
+              ? wallWinNW
+              : wallStoneNW;
+          if (img) {
+            const frac = span / SEG;
+            drawables.push({
+              depth: computePainterDepth(wallX0, segMidGy, -18),
+              isWall: true,
+              isoBox: { minX: wallX0, maxX: wallX0, minY: gyStart, maxY: gyStart + span },
+              draw: () => {
+                ctx.save();
+                if (!isActive) ctx.globalAlpha = 0.7;
+                if (frac >= 0.99) {
+                  ctx.drawImage(img, pTop.x - S - 0.4, pTop.y - S / 2 - 0.2, S + 0.8, S + 0.4);
+                } else {
+                  ctx.drawImage(
+                    img,
+                    256 * (1 - frac),
+                    0,
+                    256 * frac,
+                    256,
+                    pTop.x - S * frac - 0.4,
+                    pTop.y - S / 2 - 0.2,
+                    S * frac + 0.8,
+                    S + 0.4
+                  );
+                }
+                ctx.restore();
+              },
+            });
+          }
+        }
+
+        // v4.1 Front Corridor Wall (SW face of the 1-tile south wall row y2 + 1, drawn at y = y2 + 1.5!)
+        // Skipped ONLY if another room interior immediately adjoins at y2 + 2 (zero duplicate shared walls!).
+        if (!hasRoomInteriorAt(Math.floor((room.rect.x1 + room.rect.x2) / 2), room.rect.y2 + 2)) {
+          const frontWallY = room.rect.y2 + 1.5;
+          const hasSouthDoor = room.door.gy === room.rect.y2 + 1;
+          const isAdmissionsOpenEntry = room.kind === 'admissions';
+          const southDoorFrameStart = isAdmissionsOpenEntry
+            ? room.door.gx - 1.5
+            : isDoubleDoor
+              ? room.door.gx - 2.5
+              : room.door.gx - 1.5;
+          const southDoorFrameEnd = isAdmissionsOpenEntry
+            ? room.door.gx + 1.5
+            : southDoorFrameStart + (isDoubleDoor ? 6 : 3);
+          const frontCuts: Array<[number, number]> = hasSouthDoor
+            ? [[southDoorFrameStart, southDoorFrameEnd]]
+            : [];
+          if (hasSouthDoor && !isAdmissionsOpenEntry) {
+            pushSplitNEDoorway(southDoorFrameStart, frontWallY, true);
+          }
+          for (const [runA, runB] of subtractIntervals(wallX0 - 1, wallX0 + totalX + 1, frontCuts)) {
+            for (let gxStart = runA; gxStart < runB - 0.01; gxStart += SEG) {
+              const span = Math.min(SEG, runB - gxStart);
+              const pStart = gridToIso(gxStart, frontWallY);
+              if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
+
+              const segMidGx = gxStart + span / 2;
+              const img = wallStoneNE;
+              if (img) {
+                const frac = span / SEG;
+                drawables.push({
+                  depth: computePainterDepth(segMidGx, frontWallY, 4),
+                  isWall: true,
+                  isoBox: { minX: gxStart, maxX: gxStart + span, minY: frontWallY, maxY: frontWallY },
+                  draw: () => {
+                    ctx.save();
+                    ctx.globalAlpha = !isActive ? 0.65 : 0.94;
+                    if (frac >= 0.99) {
+                      ctx.drawImage(img, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S + 0.8, S + 0.4);
+                    } else {
+                      ctx.drawImage(img, 0, 0, 256 * frac, 256, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S * frac + 0.8, S + 0.4);
+                    }
+                    ctx.restore();
+                  },
+                });
+              }
+            }
+          }
+        }
+
+        // v4.1 SE/East Exterior Wall (SE face of the 1-tile east wall col x2 + 1, drawn at x = x2 + 1.5!)
+        // Skipped if another room interior immediately adjoins at x2 + 2 (that room's NW wall already renders this shared 1-tile divider!).
+        if (!hasRoomInteriorAt(room.rect.x2 + 2, Math.floor((room.rect.y1 + room.rect.y2) / 2))) {
+          const eastWallX = room.rect.x2 + 1.5;
+          for (let gyStart = wallY0 - 1; gyStart < wallY0 + totalY + 1 - 0.01; gyStart += SEG) {
+            const span = Math.min(SEG, wallY0 + totalY + 1 - gyStart);
+            const pTop = gridToIso(eastWallX, gyStart);
             if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
 
             const segMidGy = gyStart + span / 2;
-            const isDoorSeg = room.door.gx <= room.rect.x1 && Math.abs(room.door.gy - segMidGy) <= 1.55;
-            const segIdx = Math.floor((gyStart - wallY0) / SEG);
+            const isDoorSeg = room.door.gx === room.rect.x2 + 1 && Math.abs(room.door.gy - segMidGy) <= 1.55;
             const img = isDoorSeg
               ? (isDoorOpenNow ? wallDoorOpenNW : wallDoorNW) ?? wallStoneNW
-              : isActive && segIdx % 2 === 1 && wallWinNW
-                ? wallWinNW
-                : wallStoneNW;
+              : wallStoneNW;
             if (img) {
               const frac = span / SEG;
               drawables.push({
-                depth: computePainterDepth(wallX0, segMidGy, -18),
+                depth: computePainterDepth(eastWallX, segMidGy, 4),
                 isWall: true,
-                isoBox: { minX: wallX0, maxX: wallX0, minY: gyStart, maxY: gyStart + span },
+                isoBox: { minX: eastWallX, maxX: eastWallX, minY: gyStart, maxY: gyStart + span },
                 draw: () => {
                   ctx.save();
-                  if (!isActive) ctx.globalAlpha = 0.7;
+                  ctx.globalAlpha = !isActive ? 0.65 : isDoorSeg ? 0.96 : 0.94;
                   if (frac >= 0.99) {
                     ctx.drawImage(img, pTop.x - S - 0.4, pTop.y - S / 2 - 0.2, S + 0.8, S + 0.4);
                   } else {
@@ -1994,112 +2142,34 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           }
         }
 
-        // v2.9/v3.0 Front Corridor Wall (South edge y = y2 + 0.5) for ALL non-admissions rooms + v3.0 transparent front doorways!
-        if (room.kind !== 'admissions') {
-          const frontWallY = room.rect.y2 + 0.5;
-          const hasSouthDoor = room.door.gy > room.rect.y2;
-          const southDoorFrameStart = isDoubleDoor ? room.door.gx - 2.5 : room.door.gx - 1.5;
-          const southDoorFrameEnd = southDoorFrameStart + (isDoubleDoor ? 6 : 3);
-          const frontCuts = [
-            ...getPlazaXCutsAtY(frontWallY),
-            ...(hasSouthDoor ? ([[southDoorFrameStart, southDoorFrameEnd]] as Array<[number, number]>) : []),
-          ];
-          if (hasSouthDoor) {
-            pushSplitNEDoorway(southDoorFrameStart, frontWallY, true);
-          }
-          for (const [runA, runB] of subtractIntervals(wallX0, wallX0 + totalX, frontCuts)) {
-            for (let gxStart = runA; gxStart < runB - 0.01; gxStart += SEG) {
-              const span = Math.min(SEG, runB - gxStart);
-              const pStart = gridToIso(gxStart, frontWallY);
-              if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
-
-              const segMidGx = gxStart + span / 2;
-              const img = wallStoneNE;
-              if (img) {
-                const frac = span / SEG;
-                drawables.push({
-                  depth: computePainterDepth(segMidGx, frontWallY, 4),
-                  isWall: true,
-                  isoBox: { minX: gxStart, maxX: gxStart + span, minY: frontWallY, maxY: frontWallY },
-                  draw: () => {
-                    ctx.save();
-                    ctx.globalAlpha = !isActive ? 0.55 : 0.84;
-                    if (frac >= 0.99) {
-                      ctx.drawImage(img, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S + 0.8, S + 0.4);
-                    } else {
-                      ctx.drawImage(img, 0, 0, 256 * frac, 256, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S * frac + 0.8, S + 0.4);
-                    }
-                    ctx.restore();
-                  },
-                });
-              }
-            }
-          }
-        }
-
-        // v2.9 SE/East Exterior Wall (x = x2 + 0.5) for EVERY room (fixes missing right-side wall on Pretraining & Dining Hall!)
-        {
-          const eastWallX = room.rect.x2 + 0.5;
-          for (const [runA, runB] of subtractIntervals(wallY0, wallY0 + totalY, getPlazaYCutsAtX(eastWallX))) {
-            for (let gyStart = runA; gyStart < runB - 0.01; gyStart += SEG) {
-              const span = Math.min(SEG, runB - gyStart);
-              const pTop = gridToIso(eastWallX, gyStart);
-              if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
-
-              const segMidGy = gyStart + span / 2;
-              const isDoorSeg = room.door.gx > room.rect.x2 && Math.abs(room.door.gy - segMidGy) <= 1.55;
-              const img = isDoorSeg
-                ? (isDoorOpenNow ? wallDoorOpenNW : wallDoorNW) ?? wallStoneNW
-                : wallStoneNW;
-              if (img) {
-                const frac = span / SEG;
-                drawables.push({
-                  depth: computePainterDepth(eastWallX, segMidGy, 4),
-                  isWall: true,
-                  isoBox: { minX: eastWallX, maxX: eastWallX, minY: gyStart, maxY: gyStart + span },
-                  draw: () => {
-                    ctx.save();
-                    ctx.globalAlpha = !isActive ? 0.55 : isDoorSeg ? 0.96 : 0.84;
-                    if (frac >= 0.99) {
-                      ctx.drawImage(img, pTop.x - S - 0.4, pTop.y - S / 2 - 0.2, S + 0.8, S + 0.4);
-                    } else {
-                      ctx.drawImage(
-                        img,
-                        256 * (1 - frac),
-                        0,
-                        256 * frac,
-                        256,
-                        pTop.x - S * frac - 0.4,
-                        pTop.y - S / 2 - 0.2,
-                        S * frac + 0.8,
-                        S + 0.4
-                      );
-                    }
-                    ctx.restore();
-                  },
-                });
-              }
-            }
-          }
-        }
-
-        // Gothic Stone Corner Pillars (skip corners carved away by Crossroads Plazas; plazas place their own 8 symmetric pillars!)
+        // v4.1 Height-Aligned Solid Corner Pillars (128x276, capTopY=116..144 -> 100% flush with -42px 1-tile wall caps & floor baseboard!)
         if (pillarImg) {
           const corners: Array<[number, number]> = [
-            [wallX0, wallY0],
-            [room.rect.x2 + 0.5, wallY0],
-            [wallX0, room.rect.y2 + 0.5],
+            [room.rect.x1 - 1, room.rect.y1 - 1],
+            [room.rect.x2 + 1, room.rect.y1 - 1],
+            [room.rect.x1 - 1, room.rect.y2 + 1],
+            [room.rect.x2 + 1, room.rect.y2 + 1],
+            ...(room.kind === 'admissions'
+              ? ([
+                  [room.door.gx - 2, room.door.gy],
+                  [room.door.gx + 2, room.door.gy],
+                ] as Array<[number, number]>)
+              : []),
           ];
           for (const [cgx, cgy] of corners) {
-            if (isInsideCrossroadsPlaza(cgx, cgy)) continue;
+            const cKey = `${cgx},${cgy}`;
+            if (placedCornerPillars.has(cKey)) continue;
+            placedCornerPillars.add(cKey);
             const cp = gridToIso(cgx, cgy);
-            if (!isIsoVisible(cp.x, cp.y, 90)) continue;
+            if (!isIsoVisible(cp.x, cp.y, 110)) continue;
             drawables.push({
-              depth: computePainterDepth(cgx, cgy, -10),
+              depth: computePainterDepth(cgx, cgy, -8),
+              isWall: true,
+              isoBox: { minX: cgx - 0.5, maxX: cgx + 0.5, minY: cgy - 0.5, maxY: cgy + 0.5 },
               draw: () => {
-                const pw = 34;
-                const ph = 68;
-                ctx.drawImage(pillarImg, cp.x - pw / 2, cp.y - ph * (244 / 256), pw, ph);
+                const pw = 42;
+                const ph = 90.6;
+                ctx.drawImage(pillarImg, cp.x - pw / 2, cp.y - 84.65, pw, ph);
               },
             });
           }
@@ -2207,6 +2277,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                   draw: () => {
                     const w = 52;
                     const h = benchImg.naturalWidth > 0 ? w * (benchImg.naturalHeight / benchImg.naturalWidth) : 52;
+                    spriteAnimator.drawPropShadow(ctx, benchImg, wp.x, wp.y + 8, w, h, sunDirX, shadowOpacity);
                     ctx.drawImage(benchImg, wp.x - w / 2, wp.y - h + 12, w, h);
                   },
                 });
@@ -2224,6 +2295,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                   draw: () => {
                     const w = 44;
                     const h = lampImg.naturalWidth > 0 ? w * (lampImg.naturalHeight / lampImg.naturalWidth) : 64;
+                    spriteAnimator.drawPropShadow(ctx, lampImg, lp.x, lp.y + 8, w, h, sunDirX, shadowOpacity);
                     ctx.drawImage(lampImg, lp.x - w / 2, lp.y - h + 12, w, h);
                   },
                 });
@@ -2543,159 +2615,29 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         }
       }
 
-      // 2c-bis. v2.8 Enclosed Crossroads Plaza Recessed Room Walls, 8 Symmetric Stone Pillars, Benches & Potted Plants!
+      // 2c-bis. v4.1 Clean Crossroads Plaza Potted Plants & Benches (zero recessed wall hacks — 1-tile solid walls frame every intersection naturally!)
       {
-        const wallStoneNE = spriteAnimator.getArchImage('wall_stone_ne');
-        const wallStoneNW = spriteAnimator.getArchImage('wall_stone_nw');
-        const pillarImg = spriteAnimator.getArchImage('prop_pillar');
         const benchImg = spriteAnimator.getPropImage('plaza_bench') ?? spriteAnimator.getArchImage('prop_plaza_bench');
         const plazaPlant = spriteAnimator.getArchImage('prop_potted_plant_2') ?? spriteAnimator.getArchImage('prop_potted_plant');
-        const SEG = 3;
-        const S = SEG * (TILE_W / 2);
-
-        const pushEnclosedNE = (gxA: number, gxB: number, gy: number, alpha: number, depthBias: number) => {
-          if (!wallStoneNE || gxB <= gxA + 0.05) return;
-          for (let gxStart = gxA; gxStart < gxB - 0.01; gxStart += SEG) {
-            const span = Math.min(SEG, gxB - gxStart);
-            const pStart = gridToIso(gxStart, gy);
-            if (!isIsoVisible(pStart.x, pStart.y, 140)) continue;
-            const frac = span / SEG;
-            drawables.push({
-              depth: computePainterDepth(gxStart + span / 2, gy, depthBias),
-              isWall: true,
-              isoBox: { minX: gxStart, maxX: gxStart + span, minY: gy, maxY: gy },
-              draw: () => {
-                ctx.save();
-                ctx.globalAlpha = alpha;
-                if (frac >= 0.99) {
-                  ctx.drawImage(wallStoneNE, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S + 0.8, S + 0.4);
-                } else {
-                  ctx.drawImage(wallStoneNE, 0, 0, 256 * frac, 256, pStart.x - 0.4, pStart.y - S / 2 - 0.2, S * frac + 0.8, S + 0.4);
-                }
-                ctx.restore();
-              },
-            });
-          }
-        };
-
-        const pushEnclosedNW = (gx: number, gyA: number, gyB: number, alpha: number, depthBias: number) => {
-          if (!wallStoneNW || gyB <= gyA + 0.05) return;
-          for (let gyStart = gyA; gyStart < gyB - 0.01; gyStart += SEG) {
-            const span = Math.min(SEG, gyB - gyStart);
-            const pTop = gridToIso(gx, gyStart);
-            if (!isIsoVisible(pTop.x, pTop.y, 140)) continue;
-            const frac = span / SEG;
-            drawables.push({
-              depth: computePainterDepth(gx, gyStart + span / 2, depthBias),
-              isWall: true,
-              isoBox: { minX: gx, maxX: gx, minY: gyStart, maxY: gyStart + span },
-              draw: () => {
-                ctx.save();
-                ctx.globalAlpha = alpha;
-                if (frac >= 0.99) {
-                  ctx.drawImage(wallStoneNW, pTop.x - S - 0.4, pTop.y - S / 2 - 0.2, S + 0.8, S + 0.4);
-                } else {
-                  ctx.drawImage(
-                    wallStoneNW,
-                    256 * (1 - frac),
-                    0,
-                    256 * frac,
-                    256,
-                    pTop.x - S * frac - 0.4,
-                    pTop.y - S / 2 - 0.2,
-                    S * frac + 0.8,
-                    S + 0.4
-                  );
-                }
-                ctx.restore();
-              },
-            });
-          }
-        };
-
-        const hasRoomAt = (tx: number, ty: number) =>
-          ROOMS.find((r) => tx >= r.rect.x1 && tx <= r.rect.x2 && ty >= r.rect.y1 && ty <= r.rect.y2);
-
         for (const pz of CROSSROADS_PLAZAS) {
-          const px1 = Math.ceil(pz.cx - pz.r) - 0.5;
-          const px2 = Math.floor(pz.cx + pz.r) + 0.5;
-          const py1 = Math.ceil(pz.cy - pz.r) - 0.5;
-          const py2 = Math.floor(pz.cy + pz.r) + 0.5;
-          const vx1 = pz.cx - 1;
-          const vx2 = pz.cx + 1;
-          const hy1 = pz.cy - 1.5;
-          const hy2 = pz.cy + 1.5;
-
-          // Seal every recessed room notch around the plaza so ZERO open wall gaps exist!
-          const rNW = hasRoomAt(px1 + 0.5, py1 + 0.5);
-          if (rNW) {
-            const active = s.unlockedWings.includes(rNW.wingId) && Boolean(s.rooms[rNW.id]?.unlocked);
-            pushEnclosedNE(px1, vx1, py1, active ? 0.88 : 0.6, 2);
-            pushEnclosedNW(px1, py1, hy1, active ? 0.88 : 0.6, 2);
-          }
-          const rNE = hasRoomAt(px2 - 0.5, py1 + 0.5);
-          if (rNE) {
-            const active = s.unlockedWings.includes(rNE.wingId) && Boolean(s.rooms[rNE.id]?.unlocked);
-            pushEnclosedNE(vx2, px2, py1, active ? 0.88 : 0.6, 2);
-            pushEnclosedNW(px2, py1, hy1, active ? 1.0 : 0.7, -14);
-          }
-          const rSW = hasRoomAt(px1 + 0.5, py2 - 0.5);
-          if (rSW) {
-            const active = s.unlockedWings.includes(rSW.wingId) && Boolean(s.rooms[rSW.id]?.unlocked);
-            pushEnclosedNE(px1, vx1, py2, active ? 1.0 : 0.7, -14);
-            pushEnclosedNW(px1, hy2, py2, active ? 0.88 : 0.6, 2);
-          }
-          const rSE = hasRoomAt(px2 - 0.5, py2 - 0.5);
-          if (rSE) {
-            const active = s.unlockedWings.includes(rSE.wingId) && Boolean(s.rooms[rSE.id]?.unlocked);
-            pushEnclosedNE(vx2, px2, py2, active ? 1.0 : 0.7, -14);
-            pushEnclosedNW(px2, hy2, py2, active ? 1.0 : 0.7, -14);
-          }
-
-          // 8 Symmetric Corner Stone Pillars framing all 8 inner/outer turning vertices of the Crossroads Plaza!
-          if (pillarImg) {
-            const eightPillars: Array<[number, number]> = [
-              [vx1, py1],
-              [vx2, py1],
-              [vx1, py2],
-              [vx2, py2],
-              [px1, hy1],
-              [px1, hy2],
-              [px2, hy1],
-              [px2, hy2],
-            ];
-            for (const [pgx, pgy] of eightPillars) {
-              const pt = gridToIso(pgx, pgy);
-              if (!isIsoVisible(pt.x, pt.y, 100)) continue;
-              drawables.push({
-                depth: computePainterDepth(pgx, pgy, -6),
-                draw: () => {
-                  const pw = 34;
-                  const ph = 68;
-                  ctx.drawImage(pillarImg, pt.x - pw / 2, pt.y - ph * (244 / 256), pw, ph);
-                },
-              });
-            }
-          }
-
-          // Omit west-side bench on Plaza 1 (meets Foyer) so ZERO benches ever clip behind Foyer pillars!
-          const isFoyerPlaza = Math.abs(pz.cx - 21.5) < 0.5 && Math.abs(pz.cy - 26) < 0.5;
+          const isFoyerPlaza = Math.abs(pz.cx - 21.5) < 0.5 && Math.abs(pz.cy - 28) < 0.5;
           const ringPts: Array<{ gx: number; gy: number; kind: 'bench' | 'plant' }> = [
-            { gx: pz.cx - 1.9, gy: pz.cy - 1.9, kind: 'plant' },
-            { gx: pz.cx + 1.7, gy: pz.cy - 1.9, kind: 'bench' },
-            ...(isFoyerPlaza ? [] : [{ gx: pz.cx - 1.7, gy: pz.cy + 1.9, kind: 'bench' as const }]),
-            { gx: pz.cx + 1.9, gy: pz.cy + 1.9, kind: 'plant' },
+            { gx: pz.cx - 1.2, gy: pz.cy - 1.8, kind: 'plant' },
+            ...(isFoyerPlaza ? [] : [{ gx: pz.cx, gy: pz.cy - 3.2, kind: 'bench' as const }]),
+            ...(isFoyerPlaza ? [] : [{ gx: pz.cx, gy: pz.cy + 3.2, kind: 'bench' as const }]),
+            { gx: pz.cx + 1.2, gy: pz.cy + 1.8, kind: 'plant' },
           ];
           for (const rp of ringPts) {
             const img = rp.kind === 'bench' ? benchImg : plazaPlant;
             if (!img) continue;
             const pt = gridToIso(rp.gx, rp.gy);
             if (!isIsoVisible(pt.x, pt.y, 90)) continue;
-            const w = rp.kind === 'bench' ? 54 : 38;
+            const w = rp.kind === 'bench' ? 50 : 36;
             const h = img.naturalWidth > 0 ? w * (img.naturalHeight / img.naturalWidth) : w;
             drawables.push({
               depth: computePainterDepth(rp.gx, rp.gy, 1),
               draw: () => {
+                spriteAnimator.drawPropShadow(ctx, img, pt.x, pt.y + 8, w, h, sunDirX, shadowOpacity);
                 ctx.drawImage(img, pt.x - w / 2, pt.y - h + 12, w, h);
               },
             });
@@ -2781,8 +2723,32 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             ctx.translate(pos.x + impatientJitterX, pos.y - impatientHopY);
 
             const isUnifiedDeskSeated = seatedAtUnifiedDeskIds.has(st.id);
+            const isMovingNow =
+              st.stage === 'walking' ||
+              st.stage === 'leaving' ||
+              (st.stage === 'queuing' && st.waitSec === 0);
+            const stRoomDef = ROOM_MAP[st.roomId];
+            const shadowAction = isMovingNow
+              ? 'walk'
+              : st.stage === 'queuing' || stRoomDef.kind === 'admissions' || st.diningPhase === 'ordering'
+                ? 'idle'
+                : st.stage === 'deploying'
+                  ? 'celebrate'
+                  : 'idle';
+
             if (!isUnifiedDeskSeated) {
-              drawSoftDirectionalShadow(0, 3 + impatientHopY, 12, 6, 0.9);
+              // v4.1 Real Gemini Blurred Silhouette Soft Shadow matching ears, twin-tails, skirt & legs!
+              spriteAnimator.drawStudentShadow(
+                ctx,
+                st.variantId,
+                st.dir,
+                st.walkCycle,
+                isMovingNow,
+                shadowAction,
+                44,
+                sunDirX,
+                shadowOpacity + 0.04
+              );
             }
 
             if (st.stage === 'training' || st.stage === 'examining' || st.stage === 'deploying') {
@@ -2793,12 +2759,6 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               ctx.stroke();
             }
 
-            const isMovingNow =
-              st.stage === 'walking' ||
-              st.stage === 'leaving' ||
-              (st.stage === 'queuing' && st.waitSec === 0);
-
-            const stRoomDef = ROOM_MAP[st.roomId];
             if (isUnifiedDeskSeated) {
               // Body already drawn seamlessly inside v4.0 unified desk_seated_<variant> sprite!
             } else if (st.wakeFlashSec && st.wakeFlashSec > 0) {
@@ -3279,27 +3239,34 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         ctx.translate(-cam.worldX, -cam.worldY);
         ctx.globalCompositeOperation = 'lighter';
 
-        const drawGlow = (gx: number, gy: number, radius: number, kind: 'warm' | 'star', alphaMul = 1) => {
+        const drawGlow = (
+          gx: number,
+          gy: number,
+          radius: number,
+          kind: 'warm' | 'star',
+          alphaMul = 1,
+          offsetY = 0
+        ) => {
           const gp = gridToIso(gx, gy);
-          if (!isIsoVisible(gp.x, gp.y, radius + 40)) return;
+          const cy = gp.y + offsetY;
+          if (!isIsoVisible(gp.x, cy, radius + 40)) return;
           const spr = kind === 'warm' ? WARM_GLOW_SPRITE : STAR_GLOW_SPRITE;
           ctx.globalAlpha = Math.min(1, lightBoost * alphaMul * flicker);
-          ctx.drawImage(spr, gp.x - radius, gp.y - radius * 0.85, radius * 2, radius * 1.7);
+          ctx.drawImage(spr, gp.x - radius, cy - radius * 0.85, radius * 2, radius * 1.7);
         };
 
-        // Outdoor Forest Lamps
+        // Outdoor Forest Lamps (aligned directly on wrought-iron lantern top!)
         for (const dec of OUTDOOR_FOREST) {
-          if (dec.kind === 'lamp') drawGlow(dec.gx, dec.gy - 0.5, 58, 'warm', 0.9);
+          if (dec.kind === 'lamp') drawGlow(dec.gx, dec.gy, 50, 'warm', 0.88, -44);
         }
-        // Grand Entrance Foyer Arch, Golden Statue & Floating Crystal Obelisk Glows!
-        drawGlow(14, 26, 95, 'warm', 0.95);
-        drawGlow(17.8, 22.4, 76, 'warm', 0.8);
-        drawGlow(17.8, 29.5, 86, 'star', 0.95);
-        // Crossroads Plazas & Purchased Relics
+        // Grand Entrance Foyer Arch, Golden Statue & Floating Crystal Obelisk (pixel-aligned to actual glowing fixtures!)
+        drawGlow(14, 28, 78, 'warm', 0.88, -46);
+        drawGlow(17.6, 24.4, 54, 'warm', 0.72, -48);
+        drawGlow(17.6, 31.5, 58, 'star', 0.98, -66);
+        // Crossroads Plazas & Starlight Fountain (aligned strictly to fountain basin + spire core!)
         for (const pz of CROSSROADS_PLAZAS) {
-          drawGlow(pz.cx, pz.cy, 118, 'star', 0.8);
-          drawGlow(pz.cx - 2.5, pz.cy - 2.5, 52, 'warm', 0.65);
-          drawGlow(pz.cx + 2.5, pz.cy + 2.5, 52, 'warm', 0.65);
+          drawGlow(pz.cx, pz.cy, 66, 'star', 0.78, -16);
+          drawGlow(pz.cx, pz.cy, 36, 'warm', 0.65, -48);
         }
         // Dining Hall Stalls (warm hearth firelight) & Active Classrooms / Portals
         for (const room of ROOMS) {
@@ -3308,17 +3275,18 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
           const rcy = (room.rect.y1 + room.rect.y2) / 2;
           if (room.id === 'lounge') {
             for (const stl of DINING_STALL_SLOTS.slice(0, getDiningStallCount(s))) {
-              drawGlow(stl.gx, stl.gy - 0.5, 76, 'warm', 0.55);
+              drawGlow(stl.gx, stl.gy, 58, 'warm', 0.55, -24);
             }
-            drawGlow(33.5, 31.5, 84, 'warm', 0.5);
+            drawGlow(35, 34, 76, 'warm', 0.45, -12);
           } else if (room.kind === 'admissions') {
-            drawGlow(room.rect.x1 + 0.3, room.rect.y1 + 0.4, 72, 'warm', 0.85);
-            drawGlow(room.rect.x2 - 0.3, room.rect.y1 + 0.4, 72, 'warm', 0.85);
-            drawGlow(rcx, rcy, 102, 'warm', 0.55);
+            // Admissions Hall Corner Standing Magic Lamps (lifted -48px onto lantern shade, ZERO glow on wooden desk!)
+            drawGlow(room.rect.x1 + 0.25, room.rect.y1 + 0.35, 54, 'warm', 0.92, -48);
+            drawGlow(room.rect.x2 - 0.25, room.rect.y1 + 0.35, 54, 'warm', 0.92, -48);
+            drawGlow(rcx, rcy, 88, 'warm', 0.42, -16);
           } else if (room.kind === 'production') {
-            drawGlow(rcx, rcy, 130, 'star', 1.05);
+            drawGlow(rcx, rcy, 120, 'star', 1.0, -28);
           } else {
-            drawGlow(rcx, rcy, 112, 'warm', 0.68);
+            drawGlow(rcx, rcy, 102, 'warm', 0.58, -16);
           }
         }
         ctx.restore();

@@ -86,6 +86,148 @@ export class SpriteAnimator {
   private archImages: Record<string, HTMLImageElement> = {};
   private manifestLoaded = false;
   private tileLoadListeners = new Set<() => void>();
+  private silhouetteCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+
+  /**
+   * v4.1 Zero-Cost Pre-Blurred Silhouette Cache (baked once per image -> 0ms filter cost at 60 FPS!).
+   * Preserves exact sprite outline (ears, hair, legs, furniture contour) as a soft dark-indigo shadow!
+   */
+  private getBlurredSilhouette(img: HTMLImageElement): HTMLCanvasElement | null {
+    if (!img || !img.complete || img.naturalWidth <= 0) return null;
+    const cached = this.silhouetteCache.get(img);
+    if (cached) return cached;
+    try {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const sctx = c.getContext('2d');
+      if (!sctx) return null;
+      // 1. Bake crisp silhouette mask
+      const tmp = document.createElement('canvas');
+      tmp.width = img.naturalWidth;
+      tmp.height = img.naturalHeight;
+      const tctx = tmp.getContext('2d');
+      if (!tctx) return null;
+      tctx.drawImage(img, 0, 0);
+      tctx.globalCompositeOperation = 'source-in';
+      tctx.fillStyle = '#0d0924';
+      tctx.fillRect(0, 0, tmp.width, tmp.height);
+      // 2. Pre-blur once onto cached silhouette canvas for silky Hades-style soft shadow edges
+      sctx.filter = 'blur(3px)';
+      sctx.drawImage(tmp, 0, 0);
+      this.silhouetteCache.set(img, c);
+      return c;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * v4.1 Casts a real blurred silhouette soft shadow for any prop (bench, pillar, statue, fountain, tree, lamp, cabinet).
+   */
+  public drawPropShadow(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    groundX: number,
+    groundY: number,
+    w: number,
+    h: number,
+    sunDirX: number,
+    alpha = 0.34
+  ): void {
+    const sil = this.getBlurredSilhouette(img);
+    if (!sil) return;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.08, Math.min(0.45, alpha));
+    ctx.translate(groundX, groundY);
+    // Project silhouette onto isometric floor plane with sun-driven directional skew!
+    ctx.transform(1, 0, sunDirX * 0.65, 0.36, 0, 0);
+    ctx.drawImage(sil, -w / 2, -h, w, h);
+    ctx.restore();
+  }
+
+  /**
+   * v4.1 Casts Gemini's EXACT current walking/idle frame silhouette as a soft blurred floor shadow!
+   */
+  public drawStudentShadow(
+    ctx: CanvasRenderingContext2D,
+    variantId: CatVariantId,
+    dir: Dir8,
+    walkCycle: number,
+    isMoving: boolean,
+    action: 'idle' | 'walk' | 'study' | 'exam' | 'rest' | 'celebrate',
+    size: number,
+    sunDirX: number,
+    alpha = 0.36
+  ): void {
+    const sheet = this.studentSheets[variantId];
+    if (!sheet) return;
+    const sil = this.getBlurredSilhouette(sheet.image);
+    if (!sil) return;
+    const row = Math.max(0, sheet.directions.indexOf(dir)) % sheet.rows;
+    const col =
+      action === 'idle'
+        ? 1
+        : isMoving
+          ? Math.floor(walkCycle * 8) % sheet.cols
+          : action === 'study' || action === 'celebrate'
+            ? Math.floor(walkCycle * 2.4) % sheet.cols
+            : 1;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.1, Math.min(0.46, alpha));
+    // Anchor at feet (0, 2) and project silhouette onto isometric floor with soft sun skew!
+    ctx.translate(0, 2);
+    ctx.transform(1, 0, sunDirX * 0.72, 0.38, 0, 0);
+    ctx.drawImage(
+      sil,
+      col * sheet.frameW,
+      row * sheet.frameH,
+      sheet.frameW,
+      sheet.frameH,
+      -size / 2,
+      -size + 4,
+      size,
+      size
+    );
+    ctx.restore();
+  }
+
+  /**
+   * v4.1 Casts Chinese AI Girl staff exact frame silhouette as a soft blurred floor shadow!
+   */
+  public drawStaffShadow(
+    ctx: CanvasRenderingContext2D,
+    staffId: StaffId,
+    dir: Dir8,
+    animSec: number,
+    isServing: boolean,
+    size: number,
+    sunDirX: number,
+    alpha = 0.34
+  ): void {
+    const sheet = this.staffSheets[staffId];
+    if (!sheet) return;
+    const sil = this.getBlurredSilhouette(sheet.image);
+    if (!sil) return;
+    const row = Math.max(0, sheet.directions.indexOf(dir)) % sheet.rows;
+    const col = isServing ? (Math.floor(animSec * 3) % 2 === 0 ? 1 : 2) : 1;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.1, Math.min(0.44, alpha));
+    ctx.translate(0, 2);
+    ctx.transform(1, 0, sunDirX * 0.7, 0.38, 0, 0);
+    ctx.drawImage(
+      sil,
+      col * sheet.frameW,
+      row * sheet.frameH,
+      sheet.frameW,
+      sheet.frameH,
+      -size / 2,
+      -size + 4,
+      size,
+      size
+    );
+    ctx.restore();
+  }
 
   public onTileLoaded(cb: () => void): () => void {
     this.tileLoadListeners.add(cb);
@@ -189,19 +331,32 @@ export class SpriteAnimator {
       };
     }
 
-    // 1c. Preload v4.0 Solid Cross-Section Gothic Architecture Sprite Pack (#262834 charcoal solid top cap!)
+    // 1c. Preload v4.1 Thick Solid Cross-Section Gothic Architecture Sprite Pack (cache-busted ?v=4.1)
+    const wallCapImg = new Image();
+    wallCapImg.src = './assets/tiles/tile_wall_cap_solid.png?v=4.1';
+    wallCapImg.onload = () => {
+      this.tileImages['wall_cap_solid'] = wallCapImg;
+      this.notifyTileLoaded();
+    };
     const directArch: Record<string, string> = {
-      wall_stone_nw: './assets/arch/wall_solid_stone_nw.png',
-      wall_stone_ne: './assets/arch/wall_solid_stone_ne.png',
-      wall_window_nw: './assets/arch/wall_solid_window_nw.png',
-      wall_window_ne: './assets/arch/wall_solid_window_ne.png',
-      wall_doorway_nw: './assets/arch/wall_solid_doorway_nw.png',
-      wall_doorway_ne: './assets/arch/wall_solid_doorway_ne.png',
-      wall_doorway_open_nw: './assets/arch/wall_solid_doorway_open_nw.png',
-      wall_doorway_open_ne: './assets/arch/wall_solid_doorway_open_ne.png',
-      wall_painting_nw: './assets/arch/wall_solid_painting_nw.png',
-      wall_painting_ne: './assets/arch/wall_solid_painting_ne.png',
-      prop_pillar: './assets/arch/prop_pillar_solid.png',
+      wall_stone_nw: './assets/arch/wall_solid_stone_nw.png?v=4.1',
+      wall_stone_ne: './assets/arch/wall_solid_stone_ne.png?v=4.1',
+      wall_window_nw: './assets/arch/wall_solid_window_nw.png?v=4.1',
+      wall_window_ne: './assets/arch/wall_solid_window_ne.png?v=4.1',
+      wall_doorway_nw: './assets/arch/wall_solid_doorway_nw.png?v=4.1',
+      wall_doorway_ne: './assets/arch/wall_solid_doorway_ne.png?v=4.1',
+      wall_doorway_open_nw: './assets/arch/wall_solid_doorway_open_nw.png?v=4.1',
+      wall_doorway_open_ne: './assets/arch/wall_solid_doorway_open_ne.png?v=4.1',
+      wall_painting_nw: './assets/arch/wall_solid_painting_nw.png?v=4.1',
+      wall_painting_ne: './assets/arch/wall_solid_painting_ne.png?v=4.1',
+      door_tile1_ne_closed: './assets/arch/door_1tile_ne_closed.png?v=4.1',
+      door_tile1_ne_open_back: './assets/arch/door_1tile_ne_open_back.png?v=4.1',
+      door_tile1_ne_open_front: './assets/arch/door_1tile_ne_open_front.png?v=4.1',
+      door_tile2_ne_closed: './assets/arch/door_2tile_ne_closed.png?v=4.1',
+      door_tile2_ne_open_back: './assets/arch/door_2tile_ne_open_back.png?v=4.1',
+      door_tile2_ne_open_front: './assets/arch/door_2tile_ne_open_front.png?v=4.1',
+      prop_pillar_solid: './assets/arch/prop_pillar_solid.png?v=4.1.1',
+      prop_pillar: './assets/arch/prop_pillar_solid.png?v=4.1.1',
       prop_foyer_arch: './assets/arch/prop_foyer_arch.png',
       prop_potted_plant: './assets/arch/prop_potted_plant.png',
       prop_welcome_counter: './assets/arch/prop_welcome_counter.png',
@@ -331,6 +486,7 @@ export class SpriteAnimator {
             loadArchEntry(key, (entry as { file: string }).file);
           } else if (key === 'props' && entry && typeof entry === 'object') {
             for (const [pk, pv] of Object.entries(entry as Record<string, { file?: string }>)) {
+              if (pk === 'pillar') continue; // Preserve v4.1 prop_pillar_solid.png!
               if (pv?.file) loadArchEntry(pk, pv.file);
             }
           } else if (key === 'doors' && entry && typeof entry === 'object') {

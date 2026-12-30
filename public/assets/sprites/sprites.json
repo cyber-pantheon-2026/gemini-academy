@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "4.0",
+  "schemaVersion": "4.1",
   "directions": [
     "S",
     "SW",
@@ -181,6 +181,12 @@
       "file": "tiles/tile_star_carpet_seamless.png",
       "w": 256,
       "h": 128
+    },
+    "wall_cap_solid": {
+      "file": "tiles/tile_wall_cap_solid.png",
+      "w": 256,
+      "h": 128,
+      "coreColor": "#181A24"
     }
   },
   "props": {
@@ -552,14 +558,17 @@
       "pillar_solid": {
         "file": "arch/prop_pillar_solid.png",
         "w": 128,
-        "h": 256,
+        "h": 276,
         "anchorX": 64,
-        "anchorY": 244,
+        "anchorY": 270,
         "capColor": "#262834",
         "footprintGrid": [
           1,
           1
-        ]
+        ],
+        "capTopY": 116,
+        "capBottomY": 144,
+        "shaftHeight": 128
       }
     },
     "doors": {
@@ -573,7 +582,10 @@
         "tilesWide": 1,
         "slope": 0.5,
         "trueTransparentPassage": true,
-        "mirrorForNW": true
+        "mirrorForNW": true,
+        "style": "classroom_walnut_wrought_iron",
+        "capThicknessPx": 28,
+        "nativeRatioNoStretch": true
       },
       "tile2_ne": {
         "closed": "arch/door_2tile_ne_closed.png",
@@ -585,14 +597,17 @@
         "tilesWide": 2,
         "slope": 0.5,
         "trueTransparentPassage": true,
-        "mirrorForNW": true
+        "mirrorForNW": true,
+        "style": "grand_burgundy_mahogany_gold",
+        "capThicknessPx": 28,
+        "nativeRatioNoStretch": true
       }
     },
     "solidWalls": {
-      "capThicknessPx": 14,
+      "capThicknessPx": 28,
       "capColor": "#262834",
-      "coreColor": "#161822",
-      "bevelColor": "#666476",
+      "coreColor": "#181A24",
+      "bevelColor": "#827E92",
       "walls": {
         "stone": {
           "nw": "arch/wall_solid_stone_nw.png",

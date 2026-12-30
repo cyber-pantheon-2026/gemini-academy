@@ -2,93 +2,24 @@ import { GRID_H, GRID_W, ROOMS } from '../data/academyData';
 import type { Dir8, GridPoint } from '../types';
 
 /**
- * Walkable tile matrix for the 72x54 Grand Medieval Magic Academy City:
- *  - Grand East-West Boulevard (gy = 25..27, gx = 2..69)
- *  - North-South Grand Avenue (gx = 21..22 & 46..47, gy = 3..50)
- *  - North Sanctum / AGI Corridor (gy = 15..17, gx = 21..69)
- *  - South Plaza Corridor (gy = 35..37, gx = 21..52)
- *  - All 15 Room interiors & doorway portals
+ * v4.1 True 1-Tile Solid Wall Grid (76x58 Grand Medieval Magic Academy City):
+ *  - Every room interior [x1..x2, y1..y2] is surrounded by a REAL 1-tile solid masonry wall ring
+ *    at x = x1-1, x = x2+1, y = y1-1, y = y2+1 (unwalkable in A*, capped with tile_wall_cap_solid.png).
+ *  - Adjacent rooms share a genuine 1-tile solid divider wall (e.g. x=35 between Admissions & Pre-Training).
+ *  - Doorways carve 1-tile (classroom) or 2-tile (Dining/Exam/Production) or 3-tile (Admissions grand archway)
+ *    walkable passages directly through the 1-tile solid wall!
+ *  - Grand East-West Boulevard (gy = 27..29), North Corridor (gy = 15..17), South Corridor (gy = 39..41),
+ *    Vertical Avenues (gx = 21..22 & gx = 48..49), and Grand Entrance Foyer (gx = 14..20, gy = 23..33).
  */
 export function isDoubleDoorRoom(roomId: string): boolean {
   return roomId === 'lounge' || roomId === 'exam' || roomId === 'production';
 }
 
-function buildWalkableGrid(): boolean[][] {
-  const grid: boolean[][] = Array.from({ length: GRID_H }, () =>
-    Array.from({ length: GRID_W }, () => false)
-  );
-
-  // Grand East-West Boulevard extending all the way to the map's NW edge (gx = 0..69, gy = 25..27)
-  for (let gx = 0; gx <= 69; gx++) {
-    grid[25][gx] = true;
-    grid[26][gx] = true;
-    grid[27][gx] = true;
-  }
-
-  // North Corridor (gy = 15..17)
-  for (let gx = 21; gx <= 69; gx++) {
-    grid[15][gx] = true;
-    grid[16][gx] = true;
-    grid[17][gx] = true;
-  }
-
-  // South Plaza & Southeast Grand Library Corridor (gy = 35..37, gx = 21..69)
-  for (let gx = 21; gx <= 69; gx++) {
-    grid[35][gx] = true;
-    grid[36][gx] = true;
-    grid[37][gx] = true;
-  }
-
-  // Southeast Library mid-aisle (gy = 44, gx = 47..69)
-  for (let gx = 47; gx <= 69; gx++) {
-    grid[44][gx] = true;
-  }
-
-  // Grand Entrance Foyer open floor (gx = 14..21, gy = 21..31)
-  for (let gy = 21; gy <= 31; gy++) {
-    for (let gx = 14; gx <= 21; gx++) {
-      grid[gy][gx] = true;
-    }
-  }
-
-  // Vertical Avenues connecting all wings (gx = 21..22, gx = 46..47)
-  for (let gy = 3; gy <= 50; gy++) {
-    grid[gy][21] = true;
-    grid[gy][22] = true;
-    grid[gy][46] = true;
-    grid[gy][47] = true;
-  }
-
-  // All 15 Room interiors + doors
-  for (const r of ROOMS) {
-    for (let gy = r.rect.y1; gy <= r.rect.y2; gy++) {
-      for (let gx = r.rect.x1; gx <= r.rect.x2; gx++) {
-        if (gy >= 0 && gy < GRID_H && gx >= 0 && gx < GRID_W) {
-          grid[gy][gx] = true;
-        }
-      }
-    }
-    grid[r.door.gy][r.door.gx] = true;
-    if (isDoubleDoorRoom(r.id) && r.door.gx + 1 < GRID_W) {
-      grid[r.door.gy][r.door.gx + 1] = true;
-    }
-  }
-
-  return grid;
-}
-
-const WALKABLE_GRID = buildWalkableGrid();
-
-export function isWalkableTile(gx: number, gy: number): boolean {
-  if (gy < 0 || gy >= GRID_H || gx < 0 || gx >= GRID_W) return false;
-  return Boolean(WALKABLE_GRID[gy]?.[gx]);
-}
-
 export const CROSSROADS_PLAZAS = [
-  { cx: 21.5, cy: 26, r: 2.6 },
-  { cx: 46.5, cy: 26, r: 2.8 },
-  { cx: 46.5, cy: 16, r: 2.8 },
-  { cx: 46.5, cy: 36, r: 2.8 },
+  { cx: 21.5, cy: 28, r: 1.6 },
+  { cx: 48.5, cy: 28, r: 1.6 },
+  { cx: 48.5, cy: 16, r: 1.6 },
+  { cx: 48.5, cy: 40, r: 1.6 },
 ];
 
 export function isInsideCrossroadsPlaza(gx: number, gy: number): boolean {
@@ -97,51 +28,168 @@ export function isInsideCrossroadsPlaza(gx: number, gy: number): boolean {
   );
 }
 
+function buildDoorwayAndWallGrids(): {
+  doorwayGrid: boolean[][];
+  solidWallGrid: boolean[][];
+  solidWallCells: Array<{ gx: number; gy: number }>;
+  walkableGrid: boolean[][];
+} {
+  const doorwayGrid: boolean[][] = Array.from({ length: GRID_H }, () =>
+    Array.from({ length: GRID_W }, () => false)
+  );
+  const solidWallGrid: boolean[][] = Array.from({ length: GRID_H }, () =>
+    Array.from({ length: GRID_W }, () => false)
+  );
+  const interiorGrid: boolean[][] = Array.from({ length: GRID_H }, () =>
+    Array.from({ length: GRID_W }, () => false)
+  );
+  const walkableGrid: boolean[][] = Array.from({ length: GRID_H }, () =>
+    Array.from({ length: GRID_W }, () => false)
+  );
+
+  // 1. Mark all room interiors and doorways
+  for (const r of ROOMS) {
+    for (let gy = r.rect.y1; gy <= r.rect.y2; gy++) {
+      for (let gx = r.rect.x1; gx <= r.rect.x2; gx++) {
+        if (gy >= 0 && gy < GRID_H && gx >= 0 && gx < GRID_W) {
+          interiorGrid[gy][gx] = true;
+          walkableGrid[gy][gx] = true;
+        }
+      }
+    }
+    if (r.kind === 'admissions') {
+      // Grand 3-tile wide open archway into Admissions Hall along its south 1-tile solid wall
+      for (const dx of [-1, 0, 1]) {
+        const dgx = r.door.gx + dx;
+        if (dgx >= 0 && dgx < GRID_W && r.door.gy >= 0 && r.door.gy < GRID_H) {
+          doorwayGrid[r.door.gy][dgx] = true;
+        }
+      }
+    } else {
+      if (r.door.gy >= 0 && r.door.gy < GRID_H && r.door.gx >= 0 && r.door.gx < GRID_W) {
+        doorwayGrid[r.door.gy][r.door.gx] = true;
+      }
+      if (isDoubleDoorRoom(r.id) && r.door.gx + 1 < GRID_W) {
+        doorwayGrid[r.door.gy][r.door.gx + 1] = true;
+      }
+    }
+  }
+
+  // 2. Mark 1-tile solid masonry wall perimeter around every room (excluding interiors & doorways)
+  for (const r of ROOMS) {
+    const xMin = Math.max(0, r.rect.x1 - 1);
+    const xMax = Math.min(GRID_W - 1, r.rect.x2 + 1);
+    const yMin = Math.max(0, r.rect.y1 - 1);
+    const yMax = Math.min(GRID_H - 1, r.rect.y2 + 1);
+    for (let gy = yMin; gy <= yMax; gy++) {
+      for (let gx = xMin; gx <= xMax; gx++) {
+        const onPerimeter = gx === xMin || gx === xMax || gy === yMin || gy === yMax;
+        if (!onPerimeter) continue;
+        if (interiorGrid[gy][gx] || doorwayGrid[gy][gx]) continue;
+        solidWallGrid[gy][gx] = true;
+      }
+    }
+  }
+
+  // 3. Corridors, Grand Boulevard, Vertical Avenues & Grand Entrance Foyer
+  // Grand East-West Boulevard (gx = 0..72, gy = 27..29)
+  for (let gx = 0; gx <= 72; gx++) {
+    for (let gy = 27; gy <= 29; gy++) {
+      walkableGrid[gy][gx] = true;
+    }
+  }
+
+  // North Corridor (gx = 21..72, gy = 15..17)
+  for (let gx = 21; gx <= 72; gx++) {
+    for (let gy = 15; gy <= 17; gy++) {
+      walkableGrid[gy][gx] = true;
+    }
+  }
+
+  // South Corridor (gx = 21..72, gy = 39..41)
+  for (let gx = 21; gx <= 72; gx++) {
+    for (let gy = 39; gy <= 41; gy++) {
+      walkableGrid[gy][gx] = true;
+    }
+  }
+
+  // Grand Entrance Foyer open floor (gx = 14..20, gy = 23..33)
+  for (let gy = 23; gy <= 33; gy++) {
+    for (let gx = 14; gx <= 20; gx++) {
+      walkableGrid[gy][gx] = true;
+    }
+  }
+
+  // Vertical Avenues connecting all wings (gx = 21..22, gx = 48..49, gy = 3..53)
+  for (let gy = 3; gy <= 53; gy++) {
+    walkableGrid[gy][21] = true;
+    walkableGrid[gy][22] = true;
+    walkableGrid[gy][48] = true;
+    walkableGrid[gy][49] = true;
+  }
+
+  // 4. Enforce 1-tile solid walls as strictly UNWALKABLE and doorways as WALKABLE
+  const solidWallCells: Array<{ gx: number; gy: number }> = [];
+  for (let gy = 0; gy < GRID_H; gy++) {
+    for (let gx = 0; gx < GRID_W; gx++) {
+      if (solidWallGrid[gy][gx]) {
+        walkableGrid[gy][gx] = false;
+        solidWallCells.push({ gx, gy });
+      }
+      if (doorwayGrid[gy][gx]) {
+        walkableGrid[gy][gx] = true;
+      }
+    }
+  }
+
+  return { doorwayGrid, solidWallGrid, solidWallCells, walkableGrid };
+}
+
+const {
+  doorwayGrid: DOORWAY_GRID,
+  solidWallGrid: SOLID_WALL_GRID,
+  solidWallCells: SOLID_WALL_CELLS_LIST,
+  walkableGrid: WALKABLE_GRID,
+} = buildDoorwayAndWallGrids();
+
+export const SOLID_WALL_CELLS = SOLID_WALL_CELLS_LIST;
+
+export function isSolidWallTile(gx: number, gy: number): boolean {
+  if (gy < 0 || gy >= GRID_H || gx < 0 || gx >= GRID_W) return false;
+  return Boolean(SOLID_WALL_GRID[gy]?.[gx]);
+}
+
+export function isDoorwayTile(gx: number, gy: number): boolean {
+  if (gy < 0 || gy >= GRID_H || gx < 0 || gx >= GRID_W) return false;
+  return Boolean(DOORWAY_GRID[gy]?.[gx]);
+}
+
+export function isWalkableTile(gx: number, gy: number): boolean {
+  if (gy < 0 || gy >= GRID_H || gx < 0 || gx >= GRID_W) return false;
+  return Boolean(WALKABLE_GRID[gy]?.[gx]);
+}
+
 /**
- * STRICT v2.7 Wall-Collision Enforcement (ZERO wall clipping!):
- *  - Rooms NEVER allow diagonal entry/exit across walls.
- *  - Admissions Hall allows open south-edge entry (gy = y2 <-> y2+1).
- *  - Every other room ONLY allows orthogonal passage through its exact doorway column/row!
+ * STRICT v4.1 1-Tile Solid Wall Collision Enforcement (ZERO wall clipping!):
+ *  - Stepping onto any 1-tile solid wall cell is strictly forbidden.
+ *  - Diagonal corner-cutting into or out of a doorway cell is strictly forbidden.
  */
 export function crossesRoomWall(ax: number, ay: number, bx: number, by: number): boolean {
+  if (isSolidWallTile(ax, ay) || isSolidWallTile(bx, by)) return true;
+
+  const isDiagonal = ax !== bx && ay !== by;
+  if (isDiagonal) {
+    // Never squeeze diagonally through a doorway frame or graze a solid wall corner
+    if (isDoorwayTile(ax, ay) || isDoorwayTile(bx, by)) return true;
+    if (isSolidWallTile(ax, by) || isSolidWallTile(bx, ay)) return true;
+  }
+
   const findRoom = (x: number, y: number) =>
-    ROOMS.find(
-      (r) =>
-        x >= r.rect.x1 &&
-        x <= r.rect.x2 &&
-        y >= r.rect.y1 &&
-        y <= r.rect.y2 &&
-        !isInsideCrossroadsPlaza(x, y)
-    );
+    ROOMS.find((r) => x >= r.rect.x1 && x <= r.rect.x2 && y >= r.rect.y1 && y <= r.rect.y2);
   const rA = findRoom(ax, ay);
   const rB = findRoom(bx, by);
   if (rA && rB && rA.id !== rB.id) return true;
 
-  const isDiagonal = ax !== bx && ay !== by;
-  const checkPortal = (r: (typeof ROOMS)[number], inX: number, inY: number, outX: number, outY: number) => {
-    if (isDiagonal) return true; // Never clip diagonally through walls or doorframes!
-    if (r.kind === 'admissions') {
-      // Admissions is open-front along its south corridor border (y2 <-> y2+1)
-      return !(inY === r.rect.y2 && outY === r.rect.y2 + 1 && inX === outX);
-    }
-    // South or North doorway (supports both 1-tile classroom doors & 2-tile double doors for Dining/Exam/Production!)
-    const isDoorCol = (x: number) =>
-      x === r.door.gx || (isDoubleDoorRoom(r.id) && x === r.door.gx + 1);
-    if (r.door.gy > r.rect.y2) {
-      return !(isDoorCol(inX) && inX === outX && inY === r.rect.y2 && outY === r.door.gy);
-    }
-    if (r.door.gy < r.rect.y1) {
-      return !(isDoorCol(inX) && inX === outX && inY === r.rect.y1 && outY === r.door.gy);
-    }
-    // West or East doorway
-    if (r.door.gx < r.rect.x1) {
-      return !(inY === r.door.gy && outY === r.door.gy && inX === r.rect.x1 && outX === r.door.gx);
-    }
-    return !(inY === r.door.gy && outY === r.door.gy && inX === r.rect.x2 && outX === r.door.gx);
-  };
-
-  if (rA && !rB) return checkPortal(rA, ax, ay, bx, by);
-  if (!rA && rB) return checkPortal(rB, bx, by, ax, ay);
   return false;
 }
 
@@ -186,7 +234,7 @@ export function findGridPath(start: GridPoint, goal: GridPoint): GridPoint[] {
   ]);
 
   let guard = 0;
-  while (open.length > 0 && guard < 2400) {
+  while (open.length > 0 && guard < 3200) {
     guard++;
     let bestIdx = 0;
     let bestF = fScore.get(open[0]) ?? Infinity;
