@@ -355,6 +355,7 @@ export class SpriteAnimator {
       door_tile2_ne_closed: './assets/arch/door_2tile_ne_closed.png?v=4.1',
       door_tile2_ne_open_back: './assets/arch/door_2tile_ne_open_back.png?v=4.1',
       door_tile2_ne_open_front: './assets/arch/door_2tile_ne_open_front.png?v=4.1',
+      prop_pillar_outdoor: './assets/arch/prop_pillar.png',
       prop_pillar_solid: './assets/arch/prop_pillar_solid.png?v=4.1.1',
       prop_pillar: './assets/arch/prop_pillar_solid.png?v=4.1.1',
       prop_foyer_arch: './assets/arch/prop_foyer_arch.png',

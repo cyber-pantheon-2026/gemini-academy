@@ -1652,7 +1652,7 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
         const potted1 = spriteAnimator.getArchImage('prop_potted_plant') ?? spriteAnimator.getPropImage('hedge_flower');
         const potted2 = spriteAnimator.getArchImage('prop_potted_plant_2') ?? potted1;
         const potted3 = spriteAnimator.getArchImage('prop_potted_plant_3') ?? potted1;
-        const pillarImg = spriteAnimator.getArchImage('prop_pillar_solid') ?? spriteAnimator.getArchImage('prop_pillar');
+        const pillarImg = spriteAnimator.getArchImage('prop_pillar_outdoor') ?? spriteAnimator.getArchImage('prop_pillar');
         const benchImg = spriteAnimator.getPropImage('plaza_bench') ?? spriteAnimator.getArchImage('prop_plaza_bench');
         const statueImg = spriteAnimator.getPropImage('golden_statue') ?? spriteAnimator.getArchImage('prop_golden_statue');
         const crystalBaseImg = spriteAnimator.getArchImage('prop_crystal_base') ?? spriteAnimator.getPropImage('crystal_base');
@@ -1935,8 +1935,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               ctx.closePath();
               ctx.fillStyle = '#181A24';
               ctx.fill();
-              ctx.strokeStyle = '#7C788E';
-              ctx.lineWidth = 1.0;
+              ctx.strokeStyle = '#181A24';
+              ctx.lineWidth = 0.8;
               ctx.stroke();
               ctx.restore();
             },
@@ -1965,8 +1965,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               ctx.closePath();
               ctx.fillStyle = '#181A24';
               ctx.fill();
-              ctx.strokeStyle = '#7C788E';
-              ctx.lineWidth = 1.0;
+              ctx.strokeStyle = '#181A24';
+              ctx.lineWidth = 0.8;
               ctx.stroke();
               ctx.restore();
             },
@@ -2252,17 +2252,26 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
             placedCornerPillars.add(cKey);
             const cp = gridToIso(cgx, cgy);
             if (!isIsoVisible(cp.x, cp.y, 110)) continue;
+            // Back-NW interior corner sits behind the NE & NW inner walls (no protruding base into room floor!);
+            // All front/jamb/exterior corners sort strictly in front of adjacent 3-tile brick walls!
+            const isBackInteriorCorner =
+              !isJamb && Math.abs(cgx - (wallX0 - W / 2)) < 0.05 && Math.abs(cgy - (wallY0 - W / 2)) < 0.05;
             drawables.push({
-              depth: computePainterDepth(cgx, cgy, 18),
+              depth: computePainterDepth(cgx, cgy, isBackInteriorCorner ? -22 : 18),
               isWall: true,
-              // Strict topological guarantee: minX > nwWall (wallX) & minY > neWall (wallY) -> pillar ALWAYS draws in front of
-              // ANY adjacent 3-tile brick wall & cap (even at left/top segment start!), while staying strictly behind front corridor students!
-              isoBox: {
-                minX: cgx + W / 2 + 0.02,
-                maxX: cgx + W / 2 + 0.06,
-                minY: cgy + W / 2 + 0.02,
-                maxY: cgy + W / 2 + 0.06,
-              },
+              isoBox: isBackInteriorCorner
+                ? {
+                    minX: cgx - W / 2,
+                    maxX: cgx + W / 2 - 0.02,
+                    minY: cgy - W / 2,
+                    maxY: cgy + W / 2 - 0.02,
+                  }
+                : {
+                    minX: cgx + W / 2 + 0.02,
+                    maxX: cgx + W / 2 + 0.06,
+                    minY: cgy + W / 2 + 0.02,
+                    maxY: cgy + W / 2 + 0.06,
+                  },
               draw: () => {
                 const pw = 42;
                 const ph = 90.6;
@@ -2365,17 +2374,29 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
                 });
               }
             }
-            // NW left wall waiting lounge bench + glowing corner magic lamps!
+            // NW left wall waiting lounge bench (horizontally flipped scale(-1,1) so backrest sits 100% flush against NW wall facing SE!)
             if (benchImg) {
-              const wp = gridToIso(room.rect.x1 + 0.15, room.rect.y1 + 3.2);
+              const wp = gridToIso(room.rect.x1 + 0.55, room.rect.y1 + 2.8);
               if (isIsoVisible(wp.x, wp.y, 90)) {
                 drawables.push({
-                  depth: computePainterDepth(room.rect.x1 + 0.15, room.rect.y1 + 3.2, 0),
+                  depth: computePainterDepth(room.rect.x1 + 0.55, room.rect.y1 + 2.8, 2),
+                  isoBox: {
+                    minX: room.rect.x1 + 0.1,
+                    maxX: room.rect.x1 + 1.0,
+                    minY: room.rect.y1 + 2.2,
+                    maxY: room.rect.y1 + 3.4,
+                    minZ: 0,
+                    maxZ: 0.9,
+                  },
                   draw: () => {
                     const w = 52;
                     const h = benchImg.naturalWidth > 0 ? w * (benchImg.naturalHeight / benchImg.naturalWidth) : 52;
                     spriteAnimator.drawPropShadow(ctx, benchImg, wp.x, wp.y + 8, w, h, sunDirX, shadowOpacity);
-                    ctx.drawImage(benchImg, wp.x - w / 2, wp.y - h + 12, w, h);
+                    ctx.save();
+                    ctx.translate(wp.x, wp.y - h + 12);
+                    ctx.scale(-1, 1);
+                    ctx.drawImage(benchImg, -w / 2, 0, w, h);
+                    ctx.restore();
                   },
                 });
               }
@@ -2729,8 +2750,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               ctx.closePath();
               ctx.fillStyle = '#181A24';
               ctx.fill();
-              ctx.strokeStyle = '#7C788E';
-              ctx.lineWidth = 1.0;
+              ctx.strokeStyle = '#181A24';
+              ctx.lineWidth = 0.8;
               ctx.stroke();
               ctx.restore();
             },
@@ -2779,8 +2800,8 @@ export const CampusCanvas: React.FC<CampusCanvasProps> = ({
               ctx.closePath();
               ctx.fillStyle = '#181A24';
               ctx.fill();
-              ctx.strokeStyle = '#7C788E';
-              ctx.lineWidth = 1.0;
+              ctx.strokeStyle = '#181A24';
+              ctx.lineWidth = 0.8;
               ctx.stroke();
               ctx.restore();
             },
