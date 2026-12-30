@@ -1,0 +1,129 @@
+{
+  "game": "Gemini Magic Academy v2.0 (哈基米魔法學院)",
+  "generator": "Google Flow Music (Lyria 3.5, Instrumental: ON)",
+  "format": "mp3 192kbps 44.1kHz stereo (-16 LUFS, 2-pass loudnorm)",
+  "total_tracks": 5,
+  "total_size_mb": 12.17,
+  "tracks": [
+    {
+      "id": "bgm_01_morning_bell",
+      "file": "bgm_01_morning_bell.mp3",
+      "url": "./assets/audio/bgm_01_morning_bell.mp3",
+      "title": {
+        "zh-TW": "星光學院晨鐘",
+        "en": "Morning Bell of Starlight Academy",
+        "ja": "星光学院の朝の鐘"
+      },
+      "mood": {
+        "zh-TW": "溫暖明亮・白天經營（豎琴／長笛／鋼片琴／輕快弦樂）",
+        "en": "Warm & bright daytime management (Celtic harp, flute, celesta & strings)",
+        "ja": "明るく温かな昼の学院運営（ハープ・フルート・チェレスタ・弦楽）"
+      },
+      "bpm": 112,
+      "key": "G major",
+      "duration_sec": 90.83,
+      "size_kb": 2129.4,
+      "lufs": -16.2,
+      "true_peak_dbtp": -4.0,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/133a2fe7-6a2a-4f71-9c3d-5b076a0711b7"
+    },
+    {
+      "id": "bgm_02_arcane_training",
+      "file": "bgm_02_arcane_training.mp3",
+      "url": "./assets/audio/bgm_02_arcane_training.mp3",
+      "title": {
+        "zh-TW": "魔導預訓練圓舞曲",
+        "en": "Arcane Pre-Training Waltz",
+        "ja": "魔導プレトレーニングのワルツ"
+      },
+      "mood": {
+        "zh-TW": "優雅俏皮・3/4 拍魔法課堂（大鍵琴／撥弦提琴／星光風鈴）",
+        "en": "Elegant playful 3/4 magic classroom waltz (harpsichord, pizzicato & chimes)",
+        "ja": "優雅で茶目っ気ある3/4拍子の魔法授業（チェンバロ・ピチカート・風鈴）"
+      },
+      "bpm": 126,
+      "key": "F major / D minor (3/4 Waltz)",
+      "duration_sec": 88.37,
+      "size_kb": 2071.9,
+      "lufs": -16.2,
+      "true_peak_dbtp": -2.0,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/2726c191-1189-4820-858a-f197cf61fb81"
+    },
+    {
+      "id": "bgm_03_golem_workshop",
+      "file": "bgm_03_golem_workshop.mp3",
+      "url": "./assets/audio/bgm_03_golem_workshop.mp3",
+      "title": {
+        "zh-TW": "發條魔偶工坊",
+        "en": "Clockwork Robotics Atelier",
+        "ja": "ぜんまい魔偶工房"
+      },
+      "mood": {
+        "zh-TW": "活潑節奏・鍊金與魔偶工坊（木琴／魯特琴／輕快室內管弦）",
+        "en": "Lively rhythmic robotics & alchemy workshop (marimba, lute & chamber orchestra)",
+        "ja": "軽快な錬金＆魔偶クラフト工房（マリンバ・リュート・室内管弦楽）"
+      },
+      "bpm": 124,
+      "key": "C major",
+      "duration_sec": 91.01,
+      "size_kb": 2133.7,
+      "lufs": -16.2,
+      "true_peak_dbtp": -2.1,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/6dd18589-9927-4896-a101-a051e24247f1"
+    },
+    {
+      "id": "bgm_04_starlit_lounge",
+      "file": "bgm_04_starlit_lounge.mp3",
+      "url": "./assets/audio/bgm_04_starlit_lounge.mp3",
+      "title": {
+        "zh-TW": "星空宿舍微光",
+        "en": "Starlit Dormitory & Tea",
+        "ja": "星空寮の微光と紅茶"
+      },
+      "mood": {
+        "zh-TW": "療癒放鬆・黃昏與星空夜茶（奇幻鋼琴／音樂盒／溫暖大提琴）",
+        "en": "Soothing twilight & starry evening tea (piano, music box & warm cello)",
+        "ja": "癒やしの黄昏と星空ナイトティー（ピアノ・オルゴール・温かなチェロ）"
+      },
+      "bpm": 86,
+      "key": "Eb major",
+      "duration_sec": 168.62,
+      "size_kb": 3952.7,
+      "lufs": -16.2,
+      "true_peak_dbtp": -1.8,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/5310a1f8-ff66-4133-b4dd-9c8e09116799"
+    },
+    {
+      "id": "bgm_05_production_fanfare",
+      "file": "bgm_05_production_fanfare.mp3",
+      "url": "./assets/audio/bgm_05_production_fanfare.mp3",
+      "title": {
+        "zh-TW": "啟程！正式上線慶典",
+        "en": "Graduation to Production!",
+        "ja": "旅立ち！本番デプロイ祝祭"
+      },
+      "mood": {
+        "zh-TW": "昂揚熱血・AI 畢業正式上線慶典（日系奇幻管弦冒險交響曲）",
+        "en": "Uplifting heroic fantasy orchestral celebration for AI graduation & launch",
+        "ja": "AI卒業と本番稼働を祝う壮大なファンタジー管弦楽ファンファーレ"
+      },
+      "bpm": 142,
+      "key": "D major",
+      "duration_sec": 92.6,
+      "size_kb": 2171.1,
+      "lufs": -16.2,
+      "true_peak_dbtp": -3.7,
+      "instrumental": true,
+      "loop": true,
+      "flow_music_url": "https://www.flowmusic.app/song/25a52273-286b-43b5-a5b3-39d8c4175d9a"
+    }
+  ]
+}
